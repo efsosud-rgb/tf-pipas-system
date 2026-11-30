@@ -9,6 +9,13 @@ computador da loja, **sem internet e sem mensalidade**. Tempo médio: 40–60 mi
 
 ---
 
+## Arquivo único `TF-Pipas-Setup.bat`
+
+Na raiz do repositório existe o **`TF-Pipas-Setup.bat`**: um arquivo só, para
+mandar ao dono. Ele baixa o sistema do GitHub (repositório público), extrai em
+`C:\tf-pipas` e roda a "Instalação guiada" abaixo. Requer internet, Laragon e
+Node LTS no PC. É a forma mais simples — um anexo só.
+
 ## Instalação guiada (recomendada para quem não é da área)
 
 Além dos passos manuais abaixo, o ZIP **`TF-Pipas-cloud-deploy.zip`** traz o
