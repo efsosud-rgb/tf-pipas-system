@@ -1,7 +1,11 @@
 # Deploy do TF Pipas direto no PC da loja via self-hosted runner do GitHub.
-# Pre-requisito (uma vez): no PC, registre um runner com o label "tf-pipas-pc-loja"
-# seguindo deploy/ACESSO-REMOTO.md (secao "Opcao pro: GitHub Actions self-hosted runner").
+# Pré-requisito (uma vez): no PC, registre um runner com o label "tf-pipas-pc-loja"
+# seguindo deploy/ACESSO-REMOTO.md (Parte 3 — GitHub Actions self-hosted runner).
 # Assim, todo PUSH na branch arena/d3cdbd60-tf-pipas-system atualiza o PC sozinho.
+#
+# Observação: o runner faz checkout limpo do código; o .env do PC não é
+# versionado, então as configurações locais (banco SQLite, APP_KEY) são
+# preservadas. Use o atualizar-tf-pipas.bat se preferir o modo agendado (5 min).
 name: deploy-pc-loja
 
 on:
@@ -13,23 +17,32 @@ jobs:
     runs-on: [self-hosted, tf-pipas-pc-loja]
     steps:
       - uses: actions/checkout@v4
+
       - name: Backend - install & migrate
         working-directory: backend
+        shell: pwsh
         run: |
           composer install --no-dev
           php artisan migrate --force
           php artisan config:clear
+
       - name: Frontend - build
         working-directory: frontend
+        shell: pwsh
         run: |
           npm ci
-          $env:VITE_API_URL=""
-          $env:VITE_AI_URL=""
+          $env:VITE_API_URL = ""
+          $env:VITE_AI_URL = ""
           npm run build
+
       - name: Copiar build para backend/public
-        working-directory: frontend
+        shell: pwsh
         run: xcopy /E /I /Y dist\* ..\backend\public\
+        working-directory: frontend
+
       - name: Reiniciar backend
+        shell: pwsh
         run: |
-          taskkill /F /FI "WINDOWTITLE eq TF Pipas - Backend*" 2>$null; true
+          taskkill /F /FI "WINDOWTITLE eq TF Pipas - Backend*" | Out-Null
+          if ($LASTEXITCODE -ne 0) { Write-Host "Nenhuma janela do backend encontrada (ok)." }
           Start-Process -WindowStyle Minimized -FilePath 'cmd.exe' -ArgumentList '/c php artisan serve --host=0.0.0.0 --port=8000' -WorkingDirectory "${{ github.workspace }}\backend"
