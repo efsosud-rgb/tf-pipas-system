@@ -54,5 +54,5 @@ jobs:
           cache-dependency-path: ai-service/requirements.txt
       - run: pip install -r requirements.txt
         working-directory: ai-service
-      - run: pytest -q
+      - run: python -m pytest -q
         working-directory: ai-service
