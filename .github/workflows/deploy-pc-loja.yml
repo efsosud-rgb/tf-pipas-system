@@ -1,0 +1,35 @@
+# Deploy do TF Pipas direto no PC da loja via self-hosted runner do GitHub.
+# Pre-requisito (uma vez): no PC, registre um runner com o label "tf-pipas-pc-loja"
+# seguindo deploy/ACESSO-REMOTO.md (secao "Opcao pro: GitHub Actions self-hosted runner").
+# Assim, todo PUSH na branch arena/d3cdbd60-tf-pipas-system atualiza o PC sozinho.
+name: deploy-pc-loja
+
+on:
+  push:
+    branches: [arena/d3cdbd60-tf-pipas-system]
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, tf-pipas-pc-loja]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Backend - install & migrate
+        working-directory: backend
+        run: |
+          composer install --no-dev
+          php artisan migrate --force
+          php artisan config:clear
+      - name: Frontend - build
+        working-directory: frontend
+        run: |
+          npm ci
+          $env:VITE_API_URL=""
+          $env:VITE_AI_URL=""
+          npm run build
+      - name: Copiar build para backend/public
+        working-directory: frontend
+        run: xcopy /E /I /Y dist\* ..\backend\public\
+      - name: Reiniciar backend
+        run: |
+          taskkill /F /FI "WINDOWTITLE eq TF Pipas - Backend*" 2>$null; true
+          Start-Process -WindowStyle Minimized -FilePath 'cmd.exe' -ArgumentList '/c php artisan serve --host=0.0.0.0 --port=8000' -WorkingDirectory "${{ github.workspace }}\backend"

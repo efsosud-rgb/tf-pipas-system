@@ -163,3 +163,4 @@ abertura automática), siga o guia [`deploy/PC-DA-LOJA.md`](deploy/PC-DA-LOJA.md
 Backup do banco: [`deploy/backup-sqlite.bat`](deploy/backup-sqlite.bat).
 Abertura automática + ícone: [`deploy/Iniciar-TF-Pipas.bat`](deploy/Iniciar-TF-Pipas.bat) e [`deploy/Criar-Atalho-TF-Pipas.bat`](deploy/Criar-Atalho-TF-Pipas.bat).
 Para nuvem grátis (acesso de casa), veja [`deploy/DEPLOY-GRATIS.md`](deploy/DEPLOY-GRATIS.md).
+Para **acesso remoto + atualização automática** no PC da loja, veja [`deploy/ACESSO-REMOTO.md`](deploy/ACESSO-REMOTO.md).

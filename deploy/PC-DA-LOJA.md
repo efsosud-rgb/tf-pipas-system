@@ -113,6 +113,13 @@ Deixe essa janela minimizada (é o servidor rodando; fechar = sistema fora do ar
    (`Win+R` → `shell:startup` → cole o atalho). O PC liga, o sistema sobe
    sozinho e o navegador abre no PDV.
 
+## Acesso remoto e atualização automática
+
+Para **ver/consertar o sistema de qualquer lugar** e o **PC da loja se atualizar
+sozinho a cada push** (sem ninguém tocar nele), veja
+[`deploy/ACESSO-REMOTO.md`](deploy/ACESSO-REMOTO.md) — Tailscale (VPN privada,
+grátis) + `atualizar-tf-pipas.bat` + opção GitHub Actions self-hosted runner.
+
 ## Passo 7 — Outros aparelhos da loja (tablet, 2º PC)
 
 1. Descubra o IP deste PC: `Win+R` → `cmd` → `ipconfig` → "Endereço IPv4"
