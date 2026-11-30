@@ -44,6 +44,11 @@ export interface ProductionOrder {
   created_at: string;
 }
 
+export interface SalePayment {
+  method: 'pix' | 'credit_card' | 'debit_card' | 'cash' | string;
+  amount: number;
+}
+
 export interface SaleReceipt {
   id: number;
   invoice_number: string;
@@ -51,6 +56,8 @@ export interface SaleReceipt {
   discount: number;
   total: number;
   payment_method: string;
+  /** Formas de pagamento parciais (pagamento misto). */
+  payments?: SalePayment[];
   amount_paid: number;
   change_amount: number;
   customer_name?: string;

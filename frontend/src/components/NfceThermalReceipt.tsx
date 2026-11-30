@@ -7,6 +7,14 @@ interface NfceThermalReceiptProps {
   onClose: () => void;
 }
 
+const METHOD_LABEL: Record<string, string> = {
+  pix: 'PIX',
+  credit_card: 'Cartão de Crédito',
+  debit_card: 'Cartão de Débito',
+  cash: 'Dinheiro',
+  mixed: 'Misto',
+};
+
 export const NfceThermalReceipt: React.FC<NfceThermalReceiptProps> = ({ receipt, onClose }) => {
   const handlePrint = () => {
     window.print();
@@ -93,10 +101,26 @@ export const NfceThermalReceipt: React.FC<NfceThermalReceiptProps> = ({ receipt,
                 <span>VALOR TOTAL A PAGAR:</span>
                 <span>R$ {receipt.total.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between pt-1">
-                <span>Forma de Pagamento:</span>
-                <span className="uppercase font-semibold">{receipt.payment_method}</span>
-              </div>
+              {receipt.payments && receipt.payments.length > 1 ? (
+                <div className="pt-1">
+                  <div className="flex justify-between font-semibold">
+                    <span>Formas de Pagamento (Misto):</span>
+                  </div>
+                  {receipt.payments.map((p, i) => (
+                    <div key={i} className="flex justify-between text-[10px] pl-3 text-gray-700">
+                      <span>{METHOD_LABEL[p.method] ?? p.method}</span>
+                      <span>R$ {Number(p.amount).toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex justify-between pt-1">
+                  <span>Forma de Pagamento:</span>
+                  <span className="uppercase font-semibold">
+                    {METHOD_LABEL[receipt.payment_method] ?? receipt.payment_method}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>Valor Recebido:</span>
                 <span>R$ {receipt.amount_paid.toFixed(2)}</span>

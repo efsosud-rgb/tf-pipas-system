@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\PaymentMismatchException;
 use App\Http\Controllers\Controller;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\SalePayment;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,12 +15,12 @@ class PosController extends Controller
 {
     public function index()
     {
-        return response()->json(Sale::with('items.product')->orderBy('id', 'desc')->take(20)->get());
+        return response()->json(Sale::with(['items.product', 'payments'])->orderBy('id', 'desc')->take(20)->get());
     }
 
     public function show(Sale $sale)
     {
-        return response()->json($sale->load('items.product'));
+        return response()->json($sale->load(['items.product', 'payments']));
     }
 
     public function checkout(Request $request)
@@ -28,7 +30,13 @@ class PosController extends Controller
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.unit_price' => 'nullable|numeric|min:0',
-            'payment_method' => 'required|in:pix,credit_card,debit_card,cash',
+            // Pagamento: forma única (legado) OU lista de formas parciais (misto).
+            // Se 'payments' vier preenchido, ele tem precedência sobre 'payment_method'.
+            'payment_method' => 'required|in:pix,credit_card,debit_card,cash,mixed',
+            'payments' => 'nullable|array|min:1|max:4',
+            'payments.*.method' => 'required_with:payments|in:pix,credit_card,debit_card,cash',
+            'payments.*.amount' => 'required_with:payments|numeric|min:0.01',
+            'cash_received' => 'nullable|numeric|min:0', // dinheiro em espécie entregue (para troco)
             'amount_paid' => 'required|numeric|min:0',
             'discount' => 'nullable|numeric|min:0',
             'customer_name' => 'nullable|string',
@@ -37,8 +45,10 @@ class PosController extends Controller
 
         $itemsInput = $validated['items'];
         $discount = $validated['discount'] ?? 0;
-        $paymentMethod = $validated['payment_method'];
-        $amountPaid = (float)$validated['amount_paid'];
+        $paymentMethodInput = $validated['payment_method'];
+        $amountPaidInput = (float)$validated['amount_paid']; // legado: carrega o dinheiro entregue
+        $paymentsInput = $validated['payments'] ?? null;
+        $cashReceivedInput = isset($validated['cash_received']) ? (float)$validated['cash_received'] : null;
 
         // Verificar estoque dos itens
         foreach ($itemsInput as $item) {
@@ -50,7 +60,8 @@ class PosController extends Controller
             }
         }
 
-        $sale = DB::transaction(function () use ($itemsInput, $discount, $paymentMethod, $amountPaid, $validated) {
+        try {
+        $sale = DB::transaction(function () use ($itemsInput, $discount, $paymentMethodInput, $paymentsInput, $cashReceivedInput, $amountPaidInput, $validated) {
             $subtotal = 0;
             $itemsData = [];
 
@@ -77,8 +88,39 @@ class PosController extends Controller
 
             $subtotal = round($subtotal, 2);
 
-            $total = max(0, $subtotal - $discount);
-            $changeAmount = ($paymentMethod === 'cash' && $amountPaid > $total) ? round($amountPaid - $total, 2) : 0;
+            $total = max(0, round($subtotal - $discount, 2));
+
+            // Normaliza pagamentos: aceita lista parcial (misto) ou, no legado,
+            // uma única forma cobrindo o total.
+            if ($paymentsInput !== null && count($paymentsInput) > 0) {
+                $normalizedPayments = array_map(fn ($p) => [
+                    'method' => $p['method'],
+                    'amount' => round((float) $p['amount'], 2),
+                ], $paymentsInput);
+            } else {
+                $fallbackMethod = $paymentMethodInput === 'mixed' ? 'cash' : $paymentMethodInput;
+                $normalizedPayments = [['method' => $fallbackMethod, 'amount' => $total]];
+            }
+
+            $paymentsSum = round(array_sum(array_column($normalizedPayments, 'amount')), 2);
+            if (abs($paymentsSum - $total) > 0.01) {
+                throw new PaymentMismatchException(
+                    'A soma das formas de pagamento (R$ ' . number_format($paymentsSum, 2, ',', '.') .
+                    ') deve ser igual ao total da venda (R$ ' . number_format($total, 2, ',', '.') . ').'
+                );
+            }
+
+            // Troco só se aplica à parte paga em dinheiro, considerando o que o
+            // cliente entregou em espécie (cash_received; padrão = valor aplicado).
+            $cashApplied = round(array_sum(array_map(fn ($p) => $p['method'] === 'cash' ? $p['amount'] : 0, $normalizedPayments)), 2);
+            // cash_received tem precedência; em clientes legados, amount_paid carregava
+            // o valor entregue em dinheiro (ex.: 100 para compra de 80).
+            $cashReceived = $cashReceivedInput !== null
+                ? $cashReceivedInput
+                : ($amountPaidInput > 0 ? max($amountPaidInput, $cashApplied) : $cashApplied);
+            $changeAmount = ($cashApplied > 0 && $cashReceived > $cashApplied) ? round($cashReceived - $cashApplied, 2) : 0;
+            $amountPaid = round($total + $changeAmount, 2);
+            $paymentMethod = count($normalizedPayments) === 1 ? $normalizedPayments[0]['method'] : 'mixed';
 
             // Simulação de Emissão de NFC-e autorizada pela SEFAZ-RJ
             // Formato padrão da chave de 44 dígitos da NFC-e RJ: 33 (RJ) + AA MM + CNPJ (14) + mod (65) + serie (001) + nNF (9) + tipo (1) + codAleatorio (8) + DV (1)
@@ -122,13 +164,21 @@ class PosController extends Controller
                 SaleItem::create($item);
             }
 
+            foreach ($normalizedPayments as $payment) {
+                $payment['sale_id'] = $newSale->id;
+                SalePayment::create($payment);
+            }
+
             return $newSale;
         });
+        } catch (PaymentMismatchException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'Venda finalizada com sucesso e NFC-e SEFAZ-RJ autorizada!',
-            'sale' => $sale->load('items.product')
+            'sale' => $sale->load(['items.product', 'payments'])
         ], 201);
     }
 }

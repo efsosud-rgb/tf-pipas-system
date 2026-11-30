@@ -24,7 +24,8 @@ import {
   CreditCard,
   QrCode,
   Download,
-  Info
+  Info,
+  Wallet
 } from 'lucide-react';
 
 ChartJS.register(
@@ -56,6 +57,7 @@ const PAYMENT_LABEL: Record<string, string> = {
   credit_card: 'Cartão de Crédito',
   debit_card: 'Cartão de Débito',
   cash: 'Dinheiro',
+  mixed: 'Misto (2+ formas)',
 };
 
 const PAYMENT_ICON: Record<string, React.ReactNode> = {
@@ -63,6 +65,7 @@ const PAYMENT_ICON: Record<string, React.ReactNode> = {
   credit_card: <CreditCard className="w-4 h-4" />,
   debit_card: <CreditCard className="w-4 h-4" />,
   cash: <Banknote className="w-4 h-4" />,
+  mixed: <Wallet className="w-4 h-4" />,
 };
 
 const saleDate = (s: SaleReceipt) => new Date(s.created_at);

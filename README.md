@@ -61,7 +61,7 @@ Sistema ERP completo e inteligente desenvolvido sob medida para a **TF Pipas**, 
   - `F8`: Aplicar Desconto Promocional
   - `F9`: Focar Leitor de Código de Barras
   - `F12`: Emitir NFC-e Imediata
-- **Formas de Pagamento**: PIX dinâmico com geração de QR Code Copia e Cola, Cartão de Crédito/Débito e Dinheiro com cálculo automático de troco.
+- **Formas de Pagamento**: PIX dinâmico com geração de QR Code Copia e Cola, Cartão de Crédito/Débito e Dinheiro com cálculo automático de troco — **uma ou mais formas por venda (pagamento misto)**: ex.: R$ 30 no PIX + R$ 50 em dinheiro (troco só sobre a parte em espécie). NFC-e SIMULADA lista cada forma paga.
 - **Emissão Simulada de NFC-e (SEFAZ-RJ)**:
   - Gera chave de acesso oficial de 44 dígitos no formato `33.26.11.12.345.678/0001-90.65.001.000000001.1.XXXXXXXX.X`.
   - Número de protocolo de autorização e link de consulta com QR Code oficial SEFAZ-RJ.

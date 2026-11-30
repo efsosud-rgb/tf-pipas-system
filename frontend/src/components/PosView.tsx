@@ -24,6 +24,24 @@ import {
   X
 } from 'lucide-react';
 
+type PaymentMethodKey = 'pix' | 'credit_card' | 'debit_card' | 'cash';
+interface PaymentRow { id: string; method: PaymentMethodKey; amount: string }
+
+const PAYMENT_METHOD_OPTIONS: Array<{ value: PaymentMethodKey; label: string; icon: React.ReactNode }> = [
+  { value: 'pix', label: 'PIX', icon: <QrCode className="w-5 h-5 text-emerald-400" /> },
+  { value: 'credit_card', label: 'Cartão de Crédito', icon: <CreditCard className="w-5 h-5 text-blue-400" /> },
+  { value: 'debit_card', label: 'Cartão de Débito', icon: <CreditCard className="w-5 h-5 text-slate-200" /> },
+  { value: 'cash', label: 'Dinheiro', icon: <Banknote className="w-5 h-5 text-emerald-400" /> },
+];
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+let paymentRowSeq = 0;
+const newPaymentRow = (method: PaymentMethodKey = 'pix'): PaymentRow => ({
+  id: `pay-${++paymentRowSeq}-${Date.now()}`,
+  method,
+  amount: '',
+});
+
 interface PosViewProps {
   products: Product[];
   onSaleComplete: () => void;
@@ -35,8 +53,9 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('Todos');
   const [discount, setDiscount] = useState<number>(0);
-  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'credit_card' | 'debit_card' | 'cash'>('pix');
-  const [amountPaid, setAmountPaid] = useState<string>('');
+  // Pagamento misto: uma lista de formas parciais (ex.: dinheiro + débito).
+  const [payments, setPayments] = useState<PaymentRow[]>([newPaymentRow('pix')]);
+  const [cashReceived, setCashReceived] = useState<string>('');
   const [customerName, setCustomerName] = useState('Consumidor Balcão RJ');
   const [customerCpf, setCustomerCpf] = useState('');
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
@@ -92,6 +111,14 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   const subtotal = cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
   const hasCustomPrice = cart.some(item => Number(item.unitPrice.toFixed(2)) !== Number(Number(item.product.price).toFixed(2)));
   const total = Math.max(0, subtotal - discount);
+
+  const rowValues = payments.map(r => round2(parseFloat(r.amount) || 0));
+  const allocated = round2(rowValues.reduce((a, b) => a + b, 0));
+  const remaining = round2(total - allocated);
+  const cashApplied = round2(payments.reduce((acc, r, i) => acc + (r.method === 'cash' ? rowValues[i] : 0), 0));
+  const pixAmount = round2(payments.reduce((acc, r, i) => acc + (r.method === 'pix' ? rowValues[i] : 0), 0));
+  const cashReceivedEff = cashReceived.trim() === '' ? cashApplied : round2(parseFloat(cashReceived) || 0);
+  const changeDue = cashApplied > 0 ? Math.max(0, round2(cashReceivedEff - cashApplied)) : 0;
 
   const parkSale = () => {
     if (cart.length === 0) return;
@@ -189,8 +216,35 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
     );
   };
 
+  const setRowAmount = (id: string, value: string) =>
+    setPayments(prev => prev.map(r => (r.id === id ? { ...r, amount: value } : r)));
+  const setRowMethod = (id: string, method: PaymentMethodKey) =>
+    setPayments(prev => prev.map(r => (r.id === id ? { ...r, method } : r)));
+  const addRow = () =>
+    setPayments(prev => (prev.length >= 4 ? prev : [...prev, newPaymentRow('cash')]));
+  const removeRow = (id: string) =>
+    setPayments(prev => prev.filter(r => r.id !== id));
+  const applyRemainder = () =>
+    setPayments(prev => {
+      if (prev.length === 0) return prev;
+      const values = prev.map(r => round2(parseFloat(r.amount) || 0));
+      const sum = round2(values.reduce((a, b) => a + b, 0));
+      const rem = round2(total - sum);
+      if (Math.abs(rem) <= 0.009) return prev;
+      const idx = prev.length - 1;
+      const next = [...prev];
+      const cur = round2(parseFloat(next[idx].amount) || 0);
+      next[idx] = { ...next[idx], amount: Math.max(0, round2(cur + rem)).toFixed(2) };
+      return next;
+    });
+
   const openCheckout = () => {
-    setAmountPaid(total.toFixed(2));
+    // Pré-preenche a forma única (geralmente PIX) com o total; continua editável.
+    setPayments(prev =>
+      prev.length === 1 && prev[0].amount.trim() === ''
+        ? [{ ...prev[0], amount: total.toFixed(2) }]
+        : prev
+    );
     setShowCheckoutModal(true);
   };
 
@@ -198,14 +252,35 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
     setIsProcessing(true);
     setErrorMessage('');
 
+    const cleaned = payments
+      .map(r => ({ method: r.method, amount: round2(parseFloat(r.amount) || 0) }))
+      .filter(r => r.amount > 0);
+
+    if (cleaned.length === 0) {
+      setErrorMessage('Informe ao menos uma forma de pagamento com valor.');
+      setIsProcessing(false);
+      return;
+    }
+    const sum = round2(cleaned.reduce((a, r) => a + r.amount, 0));
+    if (Math.abs(sum - total) > 0.01) {
+      setErrorMessage(
+        `A soma das formas de pagamento (R$ ${sum.toFixed(2)}) deve ser igual ao total (R$ ${total.toFixed(2)}). ` +
+        (sum < total ? `Falta R$ ${(total - sum).toFixed(2)}.` : `Excede R$ ${(sum - total).toFixed(2)}.`)
+      );
+      setIsProcessing(false);
+      return;
+    }
+
     try {
       const response = await apiFetch('/api/pos/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, unit_price: i.unitPrice })),
-          payment_method: paymentMethod,
-          amount_paid: parseFloat(amountPaid) || total,
+          payment_method: cleaned.length === 1 ? cleaned[0].method : 'mixed',
+          payments: cleaned,
+          ...(cashApplied > 0 ? { cash_received: cashReceivedEff } : {}),
+          amount_paid: round2(total + changeDue),
           discount: discount,
           customer_name: customerName || 'Consumidor Final',
           customer_cpf: customerCpf || null
@@ -220,6 +295,8 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
       setReceipt(data.sale);
       setCart([]);
       setDiscount(0);
+      setPayments([newPaymentRow('pix')]);
+      setCashReceived('');
       setShowCheckoutModal(false);
       onSaleComplete();
     } catch (err: any) {
@@ -647,90 +724,121 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
             </div>
 
             <div className="p-6 space-y-5 overflow-y-auto max-h-[70vh]">
-              {/* Seleção da Forma de Pagamento */}
+              {/* Formas de Pagamento — aceita uma ou mais (pagamento misto) */}
               <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-2">
-                  Forma de Pagamento
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                    Formas de Pagamento
+                  </label>
+                  <span className="text-[10px] text-slate-500 uppercase">até 4 por venda</span>
+                </div>
+                <div className="space-y-2">
+                  {payments.map(row => (
+                    <div key={row.id} className="flex items-center gap-2 bg-slate-950 p-2 rounded-xl border border-slate-800">
+                      <div className="grid grid-cols-4 gap-1.5 shrink-0">
+                        {PAYMENT_METHOD_OPTIONS.map(m => (
+                          <button
+                            key={m.value}
+                            type="button"
+                            title={m.label}
+                            onClick={() => setRowMethod(row.id, m.value)}
+                            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg border flex items-center justify-center transition-all ${
+                              row.method === m.value
+                                ? 'bg-white/10 border-white/40 shadow-md shadow-black/30'
+                                : 'bg-slate-800/60 border-slate-700 hover:bg-slate-800'
+                            }`}
+                          >
+                            {m.icon}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="relative flex-1 min-w-0">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">R$</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0,00"
+                          value={row.amount}
+                          onChange={e => setRowAmount(row.id, e.target.value)}
+                          className="w-full pl-8 pr-2 py-2 bg-slate-900 border border-slate-700 rounded-lg text-right font-mono text-sm text-white"
+                        />
+                      </div>
+                      {payments.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeRow(row.id)}
+                          title="Remover forma"
+                          className="p-2 text-slate-500 hover:text-red-400 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  {payments.length < 4 ? (
+                    <button
+                      type="button"
+                      onClick={addRow}
+                      className="flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 font-semibold"
+                    >
+                      <Plus className="w-4 h-4" /> Adicionar outra forma
+                    </button>
+                  ) : (
+                    <span />
+                  )}
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('pix')}
-                    className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
-                      paymentMethod === 'pix'
-                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
-                        : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
-                    }`}
+                    onClick={applyRemainder}
+                    title="Soma ou subtrai a diferença na última forma"
+                    className="text-[11px] text-slate-400 hover:text-slate-200 underline underline-offset-2"
                   >
-                    <QrCode className="w-5 h-5 text-emerald-400" />
-                    <span className="text-xs font-bold">PIX QR Code</span>
+                    Preencher restante
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('credit_card')}
-                    className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
-                      paymentMethod === 'credit_card'
-                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
-                        : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
-                    }`}
-                  >
-                    <CreditCard className="w-5 h-5 text-blue-400" />
-                    <span className="text-xs font-bold">Cartão Crédito</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('debit_card')}
-                    className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
-                      paymentMethod === 'debit_card'
-                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
-                        : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
-                    }`}
-                  >
-                    <CreditCard className="w-5 h-5 text-slate-200" />
-                    <span className="text-xs font-bold">Cartão Débito</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('cash')}
-                    className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
-                      paymentMethod === 'cash'
-                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
-                        : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
-                    }`}
-                  >
-                    <Banknote className="w-5 h-5 text-emerald-400" />
-                    <span className="text-xs font-bold">Dinheiro / Troco</span>
-                  </button>
+                  <span className={`text-xs font-mono font-semibold ${
+                    Math.abs(remaining) <= 0.01
+                      ? 'text-emerald-400'
+                      : remaining > 0
+                        ? 'text-amber-400'
+                        : 'text-red-400'
+                  }`}>
+                    {Math.abs(remaining) <= 0.01
+                      ? 'Fechado'
+                      : remaining > 0
+                        ? `Falta R$ ${remaining.toFixed(2)}`
+                        : `Excede R$ ${(-remaining).toFixed(2)}`}
+                  </span>
                 </div>
               </div>
 
-              {/* Pagamento em Dinheiro (Cálculo de Troco) */}
-              {paymentMethod === 'cash' && (
+              {/* Troco — somente se houver parte em dinheiro */}
+              {cashApplied > 0 && (
                 <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs text-slate-400">Valor Entregue pelo Cliente:</label>
+                  <div className="flex justify-between items-center gap-3">
+                    <label className="text-xs text-slate-400">Dinheiro entregue pelo cliente (R$):</label>
                     <input
                       type="number"
                       step="0.50"
-                      value={amountPaid}
-                      onChange={e => setAmountPaid(e.target.value)}
+                      min="0"
+                      placeholder={cashApplied.toFixed(2)}
+                      value={cashReceived}
+                      onChange={e => setCashReceived(e.target.value)}
                       className="w-36 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-right font-mono text-white font-bold"
                     />
                   </div>
                   <div className="flex justify-between items-center text-sm pt-2 border-t border-slate-800">
                     <span className="text-slate-300">Troco a Devolver:</span>
                     <span className="text-lg font-bold font-mono text-emerald-400">
-                      R$ {Math.max(0, (parseFloat(amountPaid) || 0) - total).toFixed(2)}
+                      R$ {changeDue.toFixed(2)}
                     </span>
                   </div>
                 </div>
               )}
 
-              {/* PIX Dinâmico TF Pipas */}
-              {paymentMethod === 'pix' && (
+              {/* PIX — somente se houver parte em PIX */}
+              {pixAmount > 0 && (
                 <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-center gap-4">
                   <div className="bg-white p-2 rounded-lg">
                     <QrCode className="w-24 h-24 text-slate-900" />
@@ -741,7 +849,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                     </span>
                     <h5 className="font-semibold text-xs text-white">Chave TF Pipas PJ: 42.189.032/0001-85</h5>
                     <p className="text-[11px] text-slate-400 mt-1 font-mono break-all bg-slate-900 p-1.5 rounded">
-                      00020126580014br.gov.bcb.pix013642189032000185520400005303986540{total.toFixed(2)}
+                      00020126580014br.gov.bcb.pix013642189032000185520400005303986540{pixAmount.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -772,6 +880,14 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
               </div>
             </div>
 
+            {errorMessage && (
+              <div className="px-4 pt-2 bg-slate-800/80 border-t border-slate-700">
+                <div className="flex items-center gap-2 text-red-300 text-[11px] bg-red-950/60 border border-red-800/60 rounded-lg px-3 py-2">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+              </div>
+            )}
             <div className="p-4 bg-slate-800/80 border-t border-slate-700 flex justify-end gap-3">
               <button
                 type="button"

@@ -31,4 +31,10 @@ class Sale extends Model
     {
         return $this->hasMany(SaleItem::class)->with('product');
     }
+
+    public function payments()
+    {
+        // Formas de pagamento parciais da venda (pagamento misto).
+        return $this->hasMany(SalePayment::class);
+    }
 }

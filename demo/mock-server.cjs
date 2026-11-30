@@ -258,8 +258,9 @@ const handleApi = async (req, res, url) => {
   if (p === '/api/pos/checkout' && req.method === 'POST') {
     const b = await readBody(req);
     if (!b?.items?.length) return sendJson(res, 422, { error: 'Carrinho vazio.' });
+    // Passo 1 — valida tudo SEM mexer no estoque (nada é alterado se der 422 depois)
     let subtotal = 0;
-    const items = [];
+    const lines = [];
     for (const it of b.items) {
       const prod = state.products.find(x => x.id === it.product_id);
       if (!prod) return sendJson(res, 422, { error: 'Produto não encontrado.' });
@@ -268,19 +269,39 @@ const handleApi = async (req, res, url) => {
       const unitR = Math.round(unit * 100) / 100;
       const line = Math.round(unitR * it.quantity * 100) / 100;
       subtotal += line;
-      prod.stock_qty -= it.quantity;
-      items.push({ id: Math.floor(Math.random() * 1e6), product_id: prod.id, quantity: it.quantity, unit_price: unitR, subtotal: line, product: prod });
+      lines.push({ prod, it, unitR, line });
     }
     subtotal = Math.round(subtotal * 100) / 100;
     const discount = Math.min(Math.max(parseFloat(b.discount || 0) || 0, 0), subtotal);
     const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
-    const amountPaid = parseFloat(b.amount_paid ?? total);
-    const payment = b.payment_method || 'pix';
-    const change = payment === 'cash' && amountPaid > total ? Math.round((amountPaid - total) * 100) / 100 : 0;
+    // Pagamento misto: aceita b.payments = [{method, amount}] (soma deve fechar com o total)
+    let payRows;
+    if (Array.isArray(b.payments) && b.payments.length > 0) {
+      payRows = b.payments
+        .map(r => ({ method: String(r?.method || ''), amount: Math.round((parseFloat(r?.amount) || 0) * 100) / 100 }))
+        .filter(r => r.amount > 0);
+      if (!payRows.length) return sendJson(res, 422, { error: 'Informe ao menos uma forma de pagamento com valor.' });
+      const sum = Math.round(payRows.reduce((a, r) => a + r.amount, 0) * 100) / 100;
+      if (Math.abs(sum - total) > 0.01) {
+        return sendJson(res, 422, { error: `A soma das formas de pagamento (R$ ${sum.toFixed(2)}) deve ser igual ao total da venda (R$ ${total.toFixed(2)}).` });
+      }
+    } else {
+      payRows = [{ method: b.payment_method && b.payment_method !== 'mixed' ? b.payment_method : 'pix', amount: total }];
+    }
+    const cashApplied = Math.round(payRows.reduce((a, r) => a + (r.method === 'cash' ? r.amount : 0), 0) * 100) / 100;
+    const cashReceived = b.cash_received != null ? parseFloat(b.cash_received) : (parseFloat(b.amount_paid) || cashApplied);
+    const change = cashApplied > 0 && cashReceived > cashApplied ? Math.round((cashReceived - cashApplied) * 100) / 100 : 0;
+    const amountPaid = Math.round((total + change) * 100) / 100;
+    const payment = payRows.length === 1 ? payRows[0].method : 'mixed';
+    // Passo 2 — validação OK: aplica baixa no estoque e monta os itens
+    const items = lines.map(({ prod, it, unitR, line }) => {
+      prod.stock_qty -= it.quantity;
+      return { id: Math.floor(Math.random() * 1e6), product_id: prod.id, quantity: it.quantity, unit_price: unitR, subtotal: line, product: prod };
+    });
     const key = '3326' + String(Math.floor(Math.random() * 1e10)).padStart(10, '0') + '421890320001856500100' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
     const sale = {
       id: state.sales.length + 1, invoice_number: `NFCe-RJ-001-${Math.floor(100000 + Math.random() * 900000)}`,
-      subtotal, discount, total, payment_method: payment, amount_paid: amountPaid, change_amount: change,
+      subtotal, discount, total, payment_method: payment, payments: payRows, amount_paid: amountPaid, change_amount: change,
       customer_name: b.customer_name || 'Consumidor Final', customer_cpf: b.customer_cpf || null,
       nfce_key: key.padEnd(44, '0').slice(0, 44), nfce_protocol: '333' + Date.now().toString().slice(-11),
       nfce_series: '001', nfce_number: Math.floor(100000 + Math.random() * 900000),
