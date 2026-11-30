@@ -57,7 +57,10 @@ Isso agenda a execução a cada 5 minutos. O script:
 3. Com novidades → `git pull --ff-only` → `composer install` → `php artisan migrate --force`
    → rebuild do frontend (`npm ci` + `npm run build`) → copia `dist/` para `backend/public`
    → **reinicia o backend** (mata a janela "TF Pipas - Backend" e sobe de novo).
-4. Tudo registrado em **`deploy/atualizacao.log`** (confira depois de qualquer update).
+4. **Backup automático do banco** (`D:\Backups-TF-Pipas\database-antes-update-<data>.sqlite`)
+   é feito ANTES de qualquer mudança. Se um update der errado, restaure com
+   `deploy\restaurar-backup.bat`. Detalhes dos cenários em `deploy/ATUALIZAR-SEM-PERDER-DADOS.md`.
+5. Tudo registrado em **`deploy/atualizacao.log`** (confira depois de qualquer update).
 
 **Ciclo de manutenção típico:**
 1. Algo quebrou na loja → você me chama aqui e me mostro o erro (texto/print).

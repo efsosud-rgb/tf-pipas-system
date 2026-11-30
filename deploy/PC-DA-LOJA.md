@@ -117,8 +117,11 @@ Deixe essa janela minimizada (é o servidor rodando; fechar = sistema fora do ar
 
 Para **ver/consertar o sistema de qualquer lugar** e o **PC da loja se atualizar
 sozinho a cada push** (sem ninguém tocar nele), veja
-[`deploy/ACESSO-REMOTO.md`](deploy/ACESSO-REMOTO.md) — Tailscale (VPN privada,
+[`deploy/ACESSO-REMOTO.md`](ACESSO-REMOTO.md) — Tailscale (VPN privada,
 grátis) + `atualizar-tf-pipas.bat` + opção GitHub Actions self-hosted runner.
+
+Para **atualizar sem perder os dados** (mesma pasta, PC novo, migração do
+sistema antigo), veja [`deploy/ATUALIZAR-SEM-PERDER-DADOS.md`](ATUALIZAR-SEM-PERDER-DADOS.md).
 
 ## Passo 7 — Outros aparelhos da loja (tablet, 2º PC)
 

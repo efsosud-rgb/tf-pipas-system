@@ -24,6 +24,12 @@ if "%LOCAL%"=="%REMOTE%" (
 )
 
 echo Nova versao encontrada no GitHub. Atualizando... >> "%LOG%"
+rem backup de seguranca ANTES de qualquer mudanca
+if exist "backend\database\database.sqlite" (
+  if not exist "D:\Backups-TF-Pipas" mkdir "D:\Backups-TF-Pipas"
+  for /f "tokens=*" %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd-HHmmss"') do set "STAMP=%%i"
+  copy /Y "backend\database\database.sqlite" "D:\Backups-TF-Pipas\database-antes-update-!STAMP!.sqlite" >> "%LOG%" 2>&1
+)
 git pull --ff-only origin %BRANCH% >> "%LOG%" 2>&1 || (
   echo ERRO no git pull - confira o log e me mande esta mensagem. >> "%LOG%"
   exit /b 1

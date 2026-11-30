@@ -1,25 +1,45 @@
 # Deploy do TF Pipas direto no PC da loja via self-hosted runner do GitHub.
-# Pré-requisito (uma vez): no PC, registre um runner com o label "tf-pipas-pc-loja"
-# seguindo deploy/ACESSO-REMOTO.md (Parte 3 — GitHub Actions self-hosted runner).
-# Assim, todo PUSH na branch arena/d3cdbd60-tf-pipas-system atualiza o PC sozinho.
+# Pré-requisitos (uma vez) — veja deploy/ACESSO-REMOTO.md, Parte 3:
+#   1) As pastas C:\tf-pipas (instalação ao vivo) e C:\actions-runner (runner)
+#      devem pertencer ao MESMO usuário Windows que roda o runner.
+#   2) Registre o runner com o label "tf-pipas-pc-loja".
+#   3) O runner atualiza a instalação AO VIVO em C:\tf-pipas (NÃO usa checkout
+#      limpo — assim o .env e o database.sqlite locais são preservados).
 #
-# Observação: o runner faz checkout limpo do código; o .env do PC não é
-# versionado, então as configurações locais (banco SQLite, APP_KEY) são
-# preservadas. Use o atualizar-tf-pipas.bat se preferir o modo agendado (5 min).
+# Alternativa sem runner: agende deploy/atualizar-tf-pipas.bat no Task Scheduler
+# (a cada 5 min) — mesma lógica, com polling em vez de gatilho por push.
 name: deploy-pc-loja
 
 on:
   push:
     branches: [arena/d3cdbd60-tf-pipas-system]
+  workflow_dispatch: # permite disparar manualmente pela aba Actions
 
 jobs:
   deploy:
     runs-on: [self-hosted, tf-pipas-pc-loja]
     steps:
-      - uses: actions/checkout@v4
+      - name: Backup do banco ANTES de atualizar
+        shell: pwsh
+        run: |
+          $db = 'C:\tf-pipas\backend\database\database.sqlite'
+          if (Test-Path $db) {
+            New-Item -ItemType Directory -Force -Path 'D:\Backups-TF-Pipas' | Out-Null
+            $stamp = Get-Date -Format 'yyyy-MM-dd-HHmmss'
+            Copy-Item $db "D:\Backups-TF-Pipas\database-antes-update-$stamp.sqlite" -Force
+            Write-Host "Backup pré-update criado."
+          } else {
+            Write-Host "Banco ainda não existe (primeira instalação) — nada a proteger."
+          }
+
+      - name: Atualizar código (git pull --ff-only)
+        shell: pwsh
+        run: |
+          git -C C:\tf-pipas fetch origin arena/d3cdbd60-tf-pipas-system
+          git -C C:\tf-pipas merge --ff-only origin/arena/d3cdbd60-tf-pipas-system
 
       - name: Backend - install & migrate
-        working-directory: backend
+        working-directory: C:\tf-pipas\backend
         shell: pwsh
         run: |
           composer install --no-dev
@@ -27,7 +47,7 @@ jobs:
           php artisan config:clear
 
       - name: Frontend - build
-        working-directory: frontend
+        working-directory: C:\tf-pipas\frontend
         shell: pwsh
         run: |
           npm ci
@@ -36,13 +56,13 @@ jobs:
           npm run build
 
       - name: Copiar build para backend/public
+        working-directory: C:\tf-pipas\frontend
         shell: pwsh
         run: xcopy /E /I /Y dist\* ..\backend\public\
-        working-directory: frontend
 
       - name: Reiniciar backend
         shell: pwsh
         run: |
           taskkill /F /FI "WINDOWTITLE eq TF Pipas - Backend*" | Out-Null
           if ($LASTEXITCODE -ne 0) { Write-Host "Nenhuma janela do backend encontrada (ok)." }
-          Start-Process -WindowStyle Minimized -FilePath 'cmd.exe' -ArgumentList '/c php artisan serve --host=0.0.0.0 --port=8000' -WorkingDirectory "${{ github.workspace }}\backend"
+          Start-Process -WindowStyle Minimized -FilePath 'cmd.exe' -ArgumentList '/c php artisan serve --host=0.0.0.0 --port=8000' -WorkingDirectory 'C:\tf-pipas\backend'
