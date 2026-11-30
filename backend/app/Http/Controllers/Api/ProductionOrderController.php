@@ -3,89 +3,131 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\BomItem;
+use App\Models\Material;
 use App\Models\ProductionOrder;
 use App\Models\Product;
-use App\Models\Material;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ProductionOrderController extends Controller
 {
     public function index()
     {
-        return response()->json(ProductionOrder::with('product')->orderBy('id', 'desc')->get());
+        return response()->json(ProductionOrder::with('product')->orderByDesc('id')->get());
     }
 
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'quantity' => 'required|integer|min:1',
-            'notes' => 'nullable|string'
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $product = Product::with('bomItems.material')->findOrFail($validated['product_id']);
-        $quantity = $validated['quantity'];
+        $result = DB::transaction(function () use ($validated) {
+            $product = Product::query()
+                ->whereKey($validated['product_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        // Verificar disponibilidade de insumos
-        $missingMaterials = [];
-        $totalCost = 0;
+            $bomItems = BomItem::query()
+                ->where('product_id', $product->id)
+                ->orderBy('material_id')
+                ->orderBy('id')
+                ->get();
 
-        foreach ($product->bomItems as $bom) {
-            $needed = $bom->quantity_required * $quantity;
-            if ($bom->material->stock_qty < $needed) {
-                $missingMaterials[] = [
-                    'material' => $bom->material->name,
-                    'needed' => $needed,
-                    'available' => $bom->material->stock_qty,
-                    'unit' => $bom->material->unit
-                ];
-            }
-            $totalCost += $needed * $bom->material->cost_unit;
-        }
-
-        if (!empty($missingMaterials)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Estoque de matéria-prima insuficiente para esta ordem de produção!',
-                'missing' => $missingMaterials
-            ], 422);
-        }
-
-        // Executar a transformação atômica de insumos em produto acabado
-        $order = DB::transaction(function () use ($product, $quantity, $totalCost, $validated) {
-            // 1. Deduzir matérias-primas
-            foreach ($product->bomItems as $bom) {
-                $consumed = $bom->quantity_required * $quantity;
-                $bom->material->decrement('stock_qty', $consumed);
+            if ($bomItems->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'product_id' => ['Não é possível produzir este produto: nenhuma composição BOM está cadastrada.'],
+                ]);
             }
 
-            // 2. Incrementar estoque do produto acabado
+            $quantity = (int) $validated['quantity'];
+            $requiredByMaterial = [];
+            foreach ($bomItems as $bom) {
+                $materialId = (int) $bom->material_id;
+                $perUnit = (float) $bom->quantity_required;
+                if (!is_finite($perUnit) || $perUnit <= 0) {
+                    throw ValidationException::withMessages([
+                        'product_id' => ['A composição BOM contém consumo inválido.'],
+                    ]);
+                }
+                $requiredByMaterial[$materialId] = ($requiredByMaterial[$materialId] ?? 0)
+                    + ($perUnit * $quantity);
+            }
+            ksort($requiredByMaterial);
+
+            $materials = Material::query()
+                ->whereIn('id', array_keys($requiredByMaterial))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            if ($materials->count() !== count($requiredByMaterial)) {
+                throw ValidationException::withMessages([
+                    'materials' => ['A composição BOM referencia um insumo inexistente.'],
+                ]);
+            }
+
+            $missing = [];
+            $totalCost = 0.0;
+            foreach ($requiredByMaterial as $materialId => $needed) {
+                $material = $materials->get($materialId);
+                $available = (float) $material->stock_qty;
+
+                if ($available + 0.000001 < $needed) {
+                    $missing[] = [
+                        'material' => $material->name,
+                        'needed' => round($needed, 4),
+                        'available' => $available,
+                        'unit' => $material->unit,
+                    ];
+                }
+
+                $totalCost += $needed * (float) $material->cost_unit;
+            }
+
+            if ($missing !== []) {
+                throw ValidationException::withMessages([
+                    'materials' => ['Estoque insuficiente para esta ordem de produção: ' . collect($missing)->map(
+                        fn ($item) => $item['material'] . ' (necessário ' . $item['needed'] . ', disponível ' . $item['available'] . ')'
+                    )->implode('; ')],
+                ]);
+            }
+
+            foreach ($requiredByMaterial as $materialId => $needed) {
+                $materials->get($materialId)->decrement('stock_qty', $needed);
+            }
+
             $product->increment('stock_qty', $quantity);
-
-            // Atualizar custo unitário estimado se relevante
-            $product->cost_price = $quantity > 0 ? round($totalCost / $quantity, 2) : $product->cost_price;
+            $product->cost_price = round($totalCost / $quantity, 2);
             $product->save();
 
-            // 3. Registrar Ordem de Produção
-            $orderNumber = 'OP-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
-            return ProductionOrder::create([
-                'order_number' => $orderNumber,
+            $order = ProductionOrder::create([
+                'order_number' => 'OP-' . now()->format('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3))),
                 'product_id' => $product->id,
                 'target_quantity' => $quantity,
                 'produced_quantity' => $quantity,
                 'status' => 'completed',
-                'total_cost' => $totalCost,
-                'notes' => $validated['notes'] ?? 'Transformação automática realizada com sucesso.',
-                'completed_at' => now()
+                'total_cost' => round($totalCost, 2),
+                'notes' => $validated['notes'] ?? 'Produção concluída.',
+                'completed_at' => now(),
             ]);
-        });
+
+            return [
+                'order' => $order->load('product'),
+                'product' => $product->fresh(),
+            ];
+        }, 3);
 
         return response()->json([
             'success' => true,
-            'message' => "Ordem {$order->order_number} executada! {$quantity} unidades de '{$product->name}' produzidas e matérias-primas baixadas com sucesso.",
-            'order' => $order->load('product'),
-            'updated_product' => $product->fresh()
+            'message' => "Ordem {$result['order']->order_number} concluída; insumos baixados e estoque de produto atualizado.",
+            'order' => $result['order'],
+            'updated_product' => $result['product'],
         ], 201);
     }
 }

@@ -20,3 +20,10 @@ Thumbs.db
 ai-service/.pytest_cache
 ai-service/__pycache__
 ai-service/*/__pycache__
+
+# Local AI service configuration and frontend local overrides
+ai-service/.env
+ai-service/.env.*
+!ai-service/.env.example
+frontend/.env.local
+frontend/.env.*.local

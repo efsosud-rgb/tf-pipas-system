@@ -1,46 +1,114 @@
 import pytest
 from fastapi.testclient import TestClient
-from app.main import app
+from unittest.mock import AsyncMock
 
-client = TestClient(app)
+import app.main as main_module
+
+client = TestClient(main_module.app)
+
+
+@pytest.fixture(autouse=True)
+def authenticated_erp_user():
+    main_module.app.dependency_overrides[main_module.require_erp_user] = lambda: {"id": 1}
+    yield
+    main_module.app.dependency_overrides.clear()
+
 
 def test_health_check():
-    res = client.get("/health")
-    assert res.status_code == 200
-    assert res.json()["status"] == "healthy"
+    response = client.get("/health")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "healthy"
+    assert "authenticated ERP context" in data["engine"]
 
-def test_mcp_tools():
-    res = client.get("/api/ai/mcp/tools")
-    assert res.status_code == 200
-    data = res.json()
-    assert "tools" in data
-    assert len(data["tools"]) >= 4
 
-def test_mcp_execute():
-    res = client.post("/api/ai/mcp/execute", json={
-        "tool_name": "check_raw_material_stock",
-        "arguments": {}
-    })
-    assert res.status_code == 200
-    data = res.json()
-    assert "bambu_50cm" in data["result"]
+def test_mcp_tools_returns_manifest():
+    response = client.get(
+        "/api/ai/mcp/tools",
+        headers={"Authorization": "Bearer test-token"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    names = {tool["name"] for tool in data["tools"]}
+    assert {
+        "check_raw_material_stock",
+        "simulate_production_capacity",
+        "get_financial_kpis",
+        "generate_sales_projection",
+    }.issubset(names)
 
-def test_ml_sales_projections():
-    res = client.get("/api/ai/ml/projections?start_month=11&count=6")
-    assert res.status_code == 200
-    data = res.json()
-    assert len(data["forecast"]) == 6
-    assert data["forecast"][0]["projected_units"] > 0
-    assert data["forecast"][0]["estimated_revenue"] > 0
 
-def test_agent_chat():
-    for agent in ["commercial", "stock", "finance"]:
-        res = client.post("/api/ai/chat", json={
-            "agent_type": agent,
-            "message": "Qual é a situação atual para planejamento de pipas?"
-        })
-        assert res.status_code == 200
-        data = res.json()
-        assert data["agent"] == agent
-        assert "reply" in data
-        assert len(data["rag_sources"]) > 0
+def test_mcp_execute_uses_current_erp_materials(monkeypatch):
+    snapshot = {
+        "materials": [
+            {"id": 4, "name": "Bambu 50cm", "code": "BAMBU-01", "stock_qty": 17, "unit": "un"}
+        ],
+        "products": [],
+        "production_orders": [],
+        "dre": {},
+        "cashflow": {},
+        "forecast": [],
+    }
+    monkeypatch.setattr(
+        main_module,
+        "fetch_erp_snapshot",
+        AsyncMock(return_value=snapshot),
+    )
+
+    response = client.post(
+        "/api/ai/mcp/execute",
+        headers={"Authorization": "Bearer test-token"},
+        json={"tool_name": "check_raw_material_stock", "arguments": {"material_query": "bambu"}},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["result"]["materials"][0]["stock_qty"] == 17
+
+
+def test_agent_chat_uses_ollama_and_retrieved_erp_context(monkeypatch):
+    snapshot = {
+        "products": [],
+        "materials": [
+            {"id": 4, "name": "Bambu 50cm", "code": "BAMBU-01", "stock_qty": 17, "unit": "un"}
+        ],
+        "production_orders": [],
+        "dre": {"gross_revenue": 0},
+        "cashflow": {"current_balance": 0},
+        "forecast": [{"month_label": "Nov", "projected_units": 120}],
+    }
+    monkeypatch.setattr(
+        main_module,
+        "fetch_erp_snapshot",
+        AsyncMock(return_value=snapshot),
+    )
+    ollama = AsyncMock(return_value="Há 17 unidades de bambu no estoque consultado.")
+    monkeypatch.setattr(main_module, "call_ollama", ollama)
+
+    response = client.post(
+        "/api/ai/chat",
+        headers={"Authorization": "Bearer test-token"},
+        json={"agent_type": "stock", "message": "Qual o estoque de bambu?"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["reply"].startswith("Há 17")
+    assert data["model"] == main_module.OLLAMA_MODEL
+    assert data["rag_sources"]
+    ollama.assert_awaited_once()
+
+
+def test_mcp_json_rpc_initialize():
+    response = client.post(
+        "/mcp",
+        headers={"Authorization": "Bearer test-token"},
+        json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+    )
+    assert response.status_code == 200
+    assert response.json()["result"]["protocolVersion"] == "2025-03-26"
+
+
+def test_ai_business_endpoints_reject_missing_bearer_token():
+    main_module.app.dependency_overrides.clear()
+    response = client.get("/api/ai/mcp/tools")
+    assert response.status_code == 401

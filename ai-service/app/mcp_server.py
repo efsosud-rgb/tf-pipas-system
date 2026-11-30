@@ -1,120 +1,135 @@
-"""
-Servidor MCP (Model Context Protocol) e RAG com pgvector para Agentes Hermes / Ollama Qwen 3.5
-"""
-from typing import Dict, Any, List
-import json
-import numpy as np
+from __future__ import annotations
 
-# Simulação e suporte nativo a banco de vetores pgvector
-class PGVectorStore:
-    def __init__(self):
-        # Base de conhecimento vetorial da fábrica TF Pipas
-        self.documents = [
-            {
-                "id": 1,
-                "domain": "commercial",
-                "text": "Pipa Raia 40cm TF Carmim é o modelo mais vendido no Rio de Janeiro para ventos rápidos. Preço sugerido R$ 3,50 no atacado e varejo.",
-                "embedding": [0.85, 0.45, 0.12, 0.90]
-            },
-            {
-                "id": 2,
-                "domain": "inventory",
-                "text": "Estoque crítico de bambu: Cada pipa consome 1 vareta de 50cm e 1 vareta de fibra de vidro 1.8mm. Ponto de reposição mínimo é 500 unidades.",
-                "embedding": [0.15, 0.92, 0.81, 0.30]
-            },
-            {
-                "id": 3,
-                "domain": "finance",
-                "text": "A margem de contribuição média das pipas é de 60%. A alíquota do Simples Nacional gira em torno de 6% sobre faturamento da NFC-e.",
-                "embedding": [0.22, 0.33, 0.95, 0.78]
-            },
-            {
-                "id": 4,
-                "domain": "factory",
-                "text": "Fórmula da Pipa Combate 55cm TF: utiliza 1 vareta de bambu e 2 varetas de fibra com 1.5 folhas de papel de seda estampado.",
-                "embedding": [0.35, 0.88, 0.40, 0.82]
-            }
-        ]
+from typing import Any
 
-    def similarity_search(self, query: str, domain: str = None, top_k: int = 2) -> List[Dict[str, Any]]:
-        # Busca semântica vetorial simulando cosine similarity com pgvector
-        results = self.documents
-        if domain:
-            results = [doc for doc in results if doc["domain"] == domain]
-        return results[:top_k]
 
-vector_store = PGVectorStore()
-
-# Ferramentas MCP (Model Context Protocol) expostas para Hermes Agent
 class MCPRegistry:
+    """Ferramentas do servidor MCP que operam sobre um snapshot autenticado do ERP."""
+
     @staticmethod
-    def get_tools_manifest():
+    def get_tools_manifest() -> list[dict[str, Any]]:
         return [
             {
                 "name": "check_raw_material_stock",
-                "agent": "stock_agent",
-                "description": "Consulta disponibilidade de varetas de bambu, fibra e papel de seda no ERP TF Pipas.",
-                "parameters": {
-                    "material_type": "string"
-                }
+                "description": "Consulta o saldo atual de matérias-primas no ERP.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "material_query": {"type": "string", "description": "Nome ou código do insumo."}
+                    },
+                    "required": [],
+                },
             },
             {
                 "name": "simulate_production_capacity",
-                "agent": "factory_agent",
-                "description": "Calcula quantas pipas podem ser fabricadas com o estoque atual de matérias-primas.",
-                "parameters": {
-                    "product_type": "string"
-                }
+                "description": "Calcula capacidade produtiva usando a BOM e os saldos atuais do ERP.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "product_id": {"type": "integer"},
+                        "product_type": {"type": "string"},
+                    },
+                    "required": [],
+                },
             },
             {
                 "name": "get_financial_kpis",
-                "agent": "finance_agent",
-                "description": "Obtém DRE, EBITDA e margem de contribuição gerencial em tempo real.",
-                "parameters": {
-                    "metric": "string"
-                }
+                "description": "Consulta indicadores financeiros calculados pelo backend do ERP.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {"metric": {"type": "string"}},
+                    "required": [],
+                },
             },
             {
                 "name": "generate_sales_projection",
-                "agent": "commercial_agent",
-                "description": "Gera projeção de demanda de pipas por Machine Learning considerando vento e sazonalidade.",
-                "parameters": {
-                    "season": "string",
-                    "wind_knots": "number"
-                }
-            }
+                "description": "Retorna a projeção sazonal disponível no serviço de previsão.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 12}},
+                    "required": [],
+                },
+            },
         ]
 
     @staticmethod
-    def execute_tool(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    def execute_tool(
+        tool_name: str,
+        args: dict[str, Any],
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
         if tool_name == "check_raw_material_stock":
+            materials = context.get("materials") or []
+            query = str(args.get("material_query", "")).strip().casefold()
+            matches = [
+                material for material in materials
+                if not query
+                or query in str(material.get("name", "")).casefold()
+                or query in str(material.get("code", "")).casefold()
+            ]
+            return {"materials": matches, "count": len(matches), "source": "ERP /api/materials"}
+
+        if tool_name == "simulate_production_capacity":
+            products = context.get("products") or []
+            requested_id = args.get("product_id")
+            requested_name = str(args.get("product_type", "")).strip().casefold()
+            product = next(
+                (
+                    item for item in products
+                    if (requested_id is not None and item.get("id") == requested_id)
+                    or (requested_name and requested_name in str(item.get("name", "")).casefold())
+                ),
+                None,
+            )
+            if not product:
+                return {"error": "Produto não encontrado no ERP."}
+
+            bom_items = product.get("bom_items") or product.get("bomItems") or []
+            if not bom_items:
+                return {"error": "Produto sem composição BOM cadastrada.", "product": product.get("name")}
+
+            limits = []
+            for item in bom_items:
+                material = item.get("material") or {}
+                required = float(item.get("quantity_required") or 0)
+                available = float(material.get("stock_qty") or 0)
+                if required <= 0:
+                    return {"error": "A BOM contém consumo inválido.", "product": product.get("name")}
+                limits.append({
+                    "material": material.get("name", "Insumo"),
+                    "available": available,
+                    "required_per_unit": required,
+                    "capacity": int(available // required),
+                })
+
+            capacity = min(item["capacity"] for item in limits)
             return {
-                "bambu_50cm": 4990,
-                "fibra_18mm": 4490,
-                "papel_seda_tf": 2990,
-                "status": "Estoque saudável e acima do ponto de pedido."
+                "product": product.get("name"),
+                "max_possible_production": capacity,
+                "material_limits": limits,
+                "source": "BOM e saldos atuais do ERP",
             }
-        elif tool_name == "simulate_production_capacity":
-            product = args.get("product_type", "Pipa Raia 40cm")
+
+        if tool_name == "get_financial_kpis":
+            dre = context.get("dre") or {}
+            cashflow = context.get("cashflow") or {}
             return {
-                "product": product,
-                "max_possible_production": 2990,
-                "limiting_material": "Papel de Seda Estampado TF",
-                "estimated_revenue_potential": 2990 * 3.50
+                "period": dre.get("period"),
+                "gross_revenue": dre.get("gross_revenue"),
+                "gross_margin_percent": dre.get("gross_margin_percent"),
+                "ebitda": dre.get("ebitda"),
+                "net_profit": dre.get("net_profit"),
+                "cpv_data_complete": dre.get("cpv_data_complete"),
+                "current_month_net_movement": cashflow.get("current_balance"),
+                "source": "ERP /api/financial/dre e /api/financial/cashflow",
             }
-        elif tool_name == "get_financial_kpis":
+
+        if tool_name == "generate_sales_projection":
+            forecast = context.get("forecast") or []
+            count = max(1, min(int(args.get("count", 6)), 12))
             return {
-                "ebitda_margin": "22.4%",
-                "gross_margin": "60.06%",
-                "cash_flow_status": "Positivo / Projeção de superávit"
+                "forecast": forecast[:count],
+                "data_quality": "Modelo sazonal de referência; não treinado com histórico transacional da empresa.",
             }
-        elif tool_name == "generate_sales_projection":
-            wind = args.get("wind_knots", 12.0)
-            boost = 1.0 + (float(wind) / 20.0)
-            return {
-                "base_monthly_units": 15000,
-                "wind_factor": boost,
-                "projected_demand_units": int(15000 * boost),
-                "insight": "Ventos fortes no RJ elevam o consumo de pipas em 60% nos fins de semana."
-            }
-        return {"error": f"Tool {tool_name} desconhecida"}
+
+        return {"error": f"Ferramenta desconhecida: {tool_name}"}
