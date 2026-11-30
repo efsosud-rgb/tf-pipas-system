@@ -155,3 +155,11 @@ cd /opt/tfpipas/app/deploy && sudo ./install.sh pdv.seudominio.com.br
 ```
 
 O pacote inclui: Nginx (frontend estático + proxy `/api`), serviço systemd do backend, certificado Let's Encrypt, firewall UFW, backup agendável do SQLite (`deploy/backup-sqlite.sh`) e o comando `tf-pipas:create-admin` para criar/redefinir o acesso. O frontend é instalável como app (manifest PWA incluído).
+
+## Instalação no PC da loja (Windows)
+
+Para rodar o sistema **no computador da loja** (sem mensalidade, com backup e
+abertura automática), siga o guia [`deploy/PC-DA-LOJA.md`](deploy/PC-DA-LOJA.md).
+Backup do banco: [`deploy/backup-sqlite.bat`](deploy/backup-sqlite.bat).
+Abertura automática + ícone: [`deploy/Iniciar-TF-Pipas.bat`](deploy/Iniciar-TF-Pipas.bat) e [`deploy/Criar-Atalho-TF-Pipas.bat`](deploy/Criar-Atalho-TF-Pipas.bat).
+Para nuvem grátis (acesso de casa), veja [`deploy/DEPLOY-GRATIS.md`](deploy/DEPLOY-GRATIS.md).
