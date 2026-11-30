@@ -16,7 +16,7 @@ computador da loja, **sem internet e sem mensalidade**. Tempo médio: 40–60 mi
 | Windows 10/11 (64 bits) | o PC da loja do jeito que está | – |
 | **Google Chrome** | google.com/chrome | grátis |
 | **PHP 8.3+ com Composer** | instalador oficial do PHP for Windows (windows.php.net/download) ou o **Laragon** (laragon.org/download — já traz PHP + Composer) | grátis |
-| **Node.js 20+ (LTS)** | nodejs.org → "LTS" | grátis |
+| **Node.js 20+ (LTS)** | nodejs.org → "LTS" — necessário para compilar o frontend (e para as atualizações automáticas); quem instalou pelo ZIP pronto pode pular o Passo 3 | grátis |
 | **Git** | git-scm.com | grátis |
 | Acesso ao repositório | github.com/efsosud-rgb/tf-pipas-system (branch `arena/d3cdbd60-tf-pipas-system`) | — |
 
@@ -33,9 +33,12 @@ cd C:\
 git clone -b arena/d3cdbd60-tf-pipas-system https://github.com/efsosud-rgb/tf-pipas-system.git tf-pipas
 ```
 
-**Opção B (sem Git):** abra no navegador
-`https://github.com/efsosud-rgb/tf-pipas-system/tree/arena/d3cdbd60-tf-pipas-system`
-→ botão **Code → Download ZIP** → extraia para `C:\tf-pipas`.
+**Opção B (ZIP pronto, sem Git):** use o arquivo **`TF-Pipas-cloud-deploy.zip`**
+(entregue junto com este guia) → extraia para `C:\tf-pipas`.
+Ele já vem com o frontend compilado dentro de `backend\public` — nesse caso
+pule o Passo 3 (ou rode mesmo assim, é inofensivo).
+⚠️ Sem Git, as atualizações automáticas por push (`deploy/atualizar-tf-pipas.bat`)
+**não funcionam** — para isso use a Opção A.
 
 ## Passo 2 — Instalar o backend (Laravel)
 
@@ -69,6 +72,9 @@ php artisan migrate --force
 
 ## Passo 3 — Construir o frontend
 
+> **Se você instalou pelo ZIP pronto** (`backend\public` já preenchido), este
+> passo é opcional — pode pular.
+
 ```bat
 cd C:\tf-pipas\frontend
 npm ci
@@ -88,6 +94,8 @@ php artisan serve --host=0.0.0.0 --port=8000
 ```
 Abra no navegador da máquina: **http://localhost:8000/api/health** — deve responder
 `{"status":"healthy",...}`.
+Depois abra **http://localhost:8000** — deve aparecer a tela do TF Pipas
+(se aparecer a página padrão do Laravel, rode de novo o `xcopy` do Passo 3).
 
 Deixe essa janela minimizada (é o servidor rodando; fechar = sistema fora do ar).
 
