@@ -110,8 +110,8 @@ Sistema ERP completo e inteligente desenvolvido sob medida para a **TF Pipas**, 
 ## 5. Como Executar a Aplicação Localmente
 
 ### Pré-requisitos
-- PHP 8.2+ e Composer
-- Node.js 18+ e npm
+- PHP 8.3+ e Composer
+- Node.js 20+ e npm
 - Python 3.10+ e pip
 
 ### Inicialização Rápida
@@ -121,6 +121,7 @@ Sistema ERP completo e inteligente desenvolvido sob medida para a **TF Pipas**, 
    cd backend
    composer install
    php artisan migrate --seed
+   php artisan tf-pipas:create-admin   # cria o login de acesso (obrigatório)
    php artisan serve --port=8000
    ```
 
@@ -138,4 +139,19 @@ Sistema ERP completo e inteligente desenvolvido sob medida para a **TF Pipas**, 
    npm run dev -- --host 0.0.0.0 --port 3000
    ```
 
-Acesse a interface através do navegador em `http://localhost:3000`.
+Acesse a interface através do navegador em `http://localhost:3000`. Todas as rotas da API exigem login (Bearer token Sanctum) — sem o usuário criado no passo 1, a tela de acesso aparece.
+
+---
+
+## Deploy em Nuvem (acesso de qualquer lugar)
+
+Para colocar o sistema num VPS com domínio próprio e HTTPS — o dono acessa de qualquer lugar em `https://seu-dominio.com.br` — veja o guia completo em [`deploy/DEPLOY.md`](deploy/DEPLOY.md). Para hospedagem **100% gratuita** (Oracle Cloud Always Free + DuckDNS), veja [`deploy/DEPLOY-GRATIS.md`](deploy/DEPLOY-GRATIS.md).
+
+Instalação automatizada (Ubuntu/Debian):
+
+```bash
+git clone --branch arena/d3cdbd60-tf-pipas-system https://github.com/efsosud-rgb/tf-pipas-system.git /opt/tfpipas/app
+cd /opt/tfpipas/app/deploy && sudo ./install.sh pdv.seudominio.com.br
+```
+
+O pacote inclui: Nginx (frontend estático + proxy `/api`), serviço systemd do backend, certificado Let's Encrypt, firewall UFW, backup agendável do SQLite (`deploy/backup-sqlite.sh`) e o comando `tf-pipas:create-admin` para criar/redefinir o acesso. O frontend é instalável como app (manifest PWA incluído).

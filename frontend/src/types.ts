@@ -15,6 +15,8 @@ export interface Product {
 export interface CartItem {
   product: Product;
   quantity: number;
+  /** Preço unitário praticado na venda (pode diferir de product.price). */
+  unitPrice: number;
 }
 
 export interface MaterialItem {
@@ -113,4 +115,20 @@ export interface MLForecastMonth {
   avg_wind_knots: number;
   vacation_season: boolean;
   confidence_interval: [number, number];
+}
+
+export interface FinancialTransaction {
+  id: number;
+  type: 'revenue' | 'expense';
+  category: string;
+  description: string;
+  amount: number;
+  due_date: string;
+  payment_date?: string | null;
+  status: 'pending' | 'paid' | 'cancelled';
+  payment_method?: string | null;
+  notes?: string | null;
+  installment_group?: string | null;
+  installment_number?: number | null;
+  installment_total?: number | null;
 }

@@ -7,12 +7,106 @@ use App\Models\FinancialTransaction;
 use App\Models\Sale;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 
 class FinancialController extends Controller
 {
     public function index()
     {
         return response()->json(FinancialTransaction::orderBy('due_date', 'desc')->get());
+    }
+
+    /**
+     * Lista as despesas (tipo = expense), incluindo parcelas.
+     */
+    public function expenses()
+    {
+        return response()->json(
+            FinancialTransaction::where('type', 'expense')
+                ->orderBy('due_date')
+                ->get()
+        );
+    }
+
+    /**
+     * Lança uma despesa, com opção de parcelamento em N vezes (mensais).
+     * Cria N transações (status pending) ligadas por installment_group.
+     */
+    public function storeExpense(Request $request)
+    {
+        $validated = $request->validate([
+            'description' => 'required|string|max:255',
+            'category' => 'required|string|max:100',
+            'amount' => 'required|numeric|min:0.01',
+            'installments' => 'nullable|integer|min:1|max:48',
+            'first_due_date' => 'required|date',
+            'payment_method' => 'nullable|string|max:50',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        $installments = (int) ($validated['installments'] ?? 1);
+        $total = round((float) $validated['amount'], 2);
+        $per = intdiv((int) round($total * 100), $installments);
+        $group = (string) Str::uuid();
+        $first = Carbon::parse($validated['first_due_date'])->startOfDay();
+
+        $created = DB::transaction(function () use ($validated, $installments, $per, $total, $group, $first) {
+            $items = [];
+            $assigned = 0.0;
+            for ($i = 1; $i <= $installments; $i++) {
+                $slice = $i === $installments
+                    ? round($total - $assigned, 2) // última parcela absorve a diferença de centavos
+                    : $per / 100;
+                $assigned = round($assigned + $slice, 2);
+
+                $payload = [
+                    'description' => $installments > 1
+                        ? sprintf('%s (%d/%d)', $validated['description'], $i, $installments)
+                        : $validated['description'],
+                    'type' => 'expense',
+                    'category' => $validated['category'],
+                    'amount' => $slice,
+                    'due_date' => $first->copy()->addMonthsNoOverflow($i - 1)->toDateString(),
+                    'status' => 'pending',
+                    'payment_method' => $validated['payment_method'] ?? null,
+                    'notes' => $validated['notes'] ?? null,
+                ];
+                if ($installments > 1) {
+                    $payload['installment_group'] = $group;
+                    $payload['installment_number'] = $i;
+                    $payload['installment_total'] = $installments;
+                }
+                $items[] = FinancialTransaction::create($payload);
+            }
+            return $items;
+        });
+
+        return response()->json([
+            'message' => $installments > 1
+                ? sprintf('Despesa lançada em %d parcelas.', $installments)
+                : 'Despesa lançada com sucesso.',
+            'installments' => $installments,
+            'installment_group' => $group,
+            'transactions' => $created,
+        ], 201);
+    }
+
+    /**
+     * Marca uma transação como paga (liquida a parcela/despesa).
+     */
+    public function payTransaction(FinancialTransaction $transaction)
+    {
+        if ($transaction->status === 'paid') {
+            return response()->json(['message' => 'Esta despesa já está paga.', 'transaction' => $transaction], 422);
+        }
+
+        $transaction->update([
+            'status' => 'paid',
+            'payment_date' => Carbon::today()->toDateString(),
+        ]);
+
+        return response()->json(['message' => 'Despesa marcada como paga.', 'transaction' => $transaction]);
     }
 
     public function store(Request $request)

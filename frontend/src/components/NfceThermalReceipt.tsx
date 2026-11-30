@@ -23,12 +23,12 @@ export const NfceThermalReceipt: React.FC<NfceThermalReceiptProps> = ({ receipt,
         <div className="p-4 bg-slate-800 border-b border-slate-700 flex items-center justify-between no-print">
           <div className="flex items-center gap-2 text-emerald-400">
             <CheckCircle className="w-5 h-5" />
-            <span className="font-semibold text-sm">NFC-e Autorizada pela SEFAZ-RJ</span>
+            <span className="font-semibold text-sm">NFC-e AUTORIZADA — SIMULAÇÃO (sem valor fiscal)</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              className="flex items-center gap-2 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-lg transition-all"
+              className="flex items-center gap-2 bg-white hover:bg-slate-200 text-[#0B1120] px-4 py-2 rounded-xl text-sm font-bold shadow-lg transition-all"
             >
               <Printer className="w-4 h-4" />
               Imprimir Bobina (80mm)
@@ -84,7 +84,7 @@ export const NfceThermalReceipt: React.FC<NfceThermalReceiptProps> = ({ receipt,
                 <span>R$ {receipt.subtotal.toFixed(2)}</span>
               </div>
               {receipt.discount > 0 && (
-                <div className="flex justify-between text-red-600">
+                <div className="flex justify-between text-[#0B1120]">
                   <span>Desconto Aplicado:</span>
                   <span>- R$ {receipt.discount.toFixed(2)}</span>
                 </div>
@@ -113,7 +113,7 @@ export const NfceThermalReceipt: React.FC<NfceThermalReceiptProps> = ({ receipt,
             <div className="text-center border-b border-dashed border-gray-400 pb-2 mb-2 space-y-1 text-[10px]">
               <div className="flex items-center justify-center gap-1 font-bold text-gray-800">
                 <ShieldCheck className="w-3.5 h-3.5 inline text-emerald-700" />
-                <span>EMISSÃO SEFAZ-RJ HOMOLOGADA</span>
+                <span>NFC-e SIMULADA — EMISSÃO HOMOLOGADA (sem valor fiscal)</span>
               </div>
               <p>Série: {receipt.nfce_series} | Número: {receipt.nfce_number}</p>
               <p>Data de Emissão: {new Date(receipt.created_at).toLocaleString('pt-BR')}</p>

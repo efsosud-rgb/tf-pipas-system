@@ -12,6 +12,7 @@ import {
   DollarSign,
   RefreshCw
 } from 'lucide-react';
+import { aiFetch } from '../lib/api';
 
 interface ChatMessage {
   id: string;
@@ -57,9 +58,8 @@ export const AiAgentsView: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://127.0.0.1:8001/api/ai/chat', {
+      const response = await aiFetch('/api/ai/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           agent_type: selectedAgent,
           message: userMsg.text
@@ -97,9 +97,9 @@ export const AiAgentsView: React.FC = () => {
   return (
     <div className="flex flex-col gap-6 w-full">
       {/* Header com Status do Ollama, MCPs e pgvector */}
-      <div className="glass-panel p-4 rounded-2xl flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-purple-500">
+      <div className="glass-panel p-4 rounded-2xl flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-white/60">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-purple-500/10 rounded-xl text-purple-400">
+          <div className="p-3 bg-white/5 rounded-xl text-slate-200">
             <Bot className="w-6 h-6" />
           </div>
           <div>
@@ -109,8 +109,8 @@ export const AiAgentsView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-700 text-purple-300">
-            <Cpu className="w-3.5 h-3.5 text-purple-400" />
+          <span className="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300">
+            <Cpu className="w-3.5 h-3.5 text-slate-200" />
             Ollama Qwen 3.5 (Open Source)
           </span>
           <span className="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-700 text-blue-300">
@@ -131,17 +131,17 @@ export const AiAgentsView: React.FC = () => {
             onClick={() => setSelectedAgent('commercial')}
             className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3 ${
               selectedAgent === 'commercial'
-                ? 'glass-panel-glow border-amber-500/80'
+                ? 'glass-panel-glow border-white/25'
                 : 'glass-panel hover:bg-slate-800/60'
             }`}
           >
-            <div className="p-2.5 bg-amber-500/10 rounded-xl text-amber-400 shrink-0">
+            <div className="p-2.5 bg-white/5 rounded-xl text-slate-100 shrink-0">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center justify-between">
                 <h4 className="font-bold text-sm text-white">Agente Comercial</h4>
-                <span className="text-[10px] bg-amber-950 text-amber-300 px-1.5 py-0.2 rounded font-mono">
+                <span className="text-[10px] bg-white/5 text-slate-200 px-1.5 py-0.2 rounded font-mono">
                   MCP Vendas
                 </span>
               </div>
@@ -155,11 +155,11 @@ export const AiAgentsView: React.FC = () => {
             onClick={() => setSelectedAgent('stock')}
             className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3 ${
               selectedAgent === 'stock'
-                ? 'glass-panel-glow border-red-500/80'
+                ? 'glass-panel-glow border-white/60'
                 : 'glass-panel hover:bg-slate-800/60'
             }`}
           >
-            <div className="p-2.5 bg-red-500/10 rounded-xl text-red-400 shrink-0">
+            <div className="p-2.5 bg-white/5 rounded-xl text-slate-200 shrink-0">
               <Layers className="w-5 h-5" />
             </div>
             <div>
@@ -202,12 +202,12 @@ export const AiAgentsView: React.FC = () => {
           {/* Card Explicativo das Ferramentas MCP Registradas */}
           <div className="glass-panel p-4 rounded-2xl text-xs space-y-2 mt-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Terminal className="w-3.5 h-3.5 text-purple-400" />
+              <Terminal className="w-3.5 h-3.5 text-slate-200" />
               Manifesto de Ferramentas MCP Ativas
             </span>
             <div className="space-y-1.5 text-[11px] font-mono text-slate-300">
               <div className="p-1.5 bg-slate-900 rounded border border-slate-800">
-                <code className="text-amber-400 font-bold">check_raw_material_stock()</code>
+                <code className="text-slate-100 font-bold">check_raw_material_stock()</code>
               </div>
               <div className="p-1.5 bg-slate-900 rounded border border-slate-800">
                 <code className="text-red-400 font-bold">simulate_production_capacity()</code>
@@ -216,18 +216,18 @@ export const AiAgentsView: React.FC = () => {
                 <code className="text-emerald-400 font-bold">get_financial_kpis()</code>
               </div>
               <div className="p-1.5 bg-slate-900 rounded border border-slate-800">
-                <code className="text-purple-400 font-bold">generate_sales_projection()</code>
+                <code className="text-slate-200 font-bold">generate_sales_projection()</code>
               </div>
             </div>
           </div>
         </div>
 
         {/* Janela de Chat Interativo com o Agente */}
-        <div className="lg:col-span-8 glass-panel p-5 rounded-2xl flex flex-col h-[560px] border-t-4 border-t-purple-500 shadow-xl">
+        <div className="lg:col-span-8 glass-panel p-5 rounded-2xl flex flex-col h-[560px] border-t-4 border-t-white/60 shadow-xl">
           {/* Header do Chat */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-700/80">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-purple-400" />
+              <Sparkles className="w-4 h-4 text-slate-200" />
               <span className="font-bold text-sm text-white">
                 Conversa Ativa: Agente {selectedAgent.toUpperCase()}
               </span>
@@ -245,12 +245,12 @@ export const AiAgentsView: React.FC = () => {
                 <div
                   className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed ${
                     msg.sender === 'user'
-                      ? 'bg-gradient-to-r from-red-600 to-amber-600 text-white rounded-tr-none shadow-md'
+                      ? 'bg-gradient-to-r from-white to-slate-200 text-[#0B1120] rounded-tr-none shadow-md'
                       : 'bg-slate-900/90 border border-slate-700 text-slate-200 rounded-tl-none shadow-md'
                   }`}
                 >
                   {msg.agentName && (
-                    <div className="text-[10px] font-bold text-purple-400 mb-1 flex items-center gap-1">
+                    <div className="text-[10px] font-bold text-slate-200 mb-1 flex items-center gap-1">
                       <Bot className="w-3 h-3 inline" />
                       {msg.agentName}
                     </div>
@@ -260,12 +260,12 @@ export const AiAgentsView: React.FC = () => {
                   {/* Informações de RAG e MCP */}
                   {msg.ragSources && msg.ragSources.length > 0 && (
                     <div className="mt-2.5 pt-2 border-t border-slate-800 text-[10px] text-slate-400">
-                      <span className="text-purple-300 font-semibold">Fonte Vetorial pgvector:</span> {msg.ragSources[0].text}
+                      <span className="text-slate-300 font-semibold">Fonte Vetorial pgvector:</span> {msg.ragSources[0].text}
                     </div>
                   )}
 
                   {msg.mcpTool && (
-                    <div className="mt-1 text-[10px] text-amber-300/80 font-mono">
+                    <div className="mt-1 text-[10px] text-slate-200/80 font-mono">
                       Ferramenta MCP disparada: <strong>{msg.mcpTool}()</strong>
                     </div>
                   )}
@@ -275,8 +275,8 @@ export const AiAgentsView: React.FC = () => {
             ))}
 
             {isLoading && (
-              <div className="flex items-center gap-2 text-xs text-purple-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800 w-fit">
-                <RefreshCw className="w-4 h-4 animate-spin text-purple-400" />
+              <div className="flex items-center gap-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800 w-fit">
+                <RefreshCw className="w-4 h-4 animate-spin text-slate-200" />
                 <span>Ollama Qwen 3.5 processando embedding e executando MCP...</span>
               </div>
             )}
@@ -289,12 +289,12 @@ export const AiAgentsView: React.FC = () => {
               placeholder={`Pergunte ao Agente ${selectedAgent.toUpperCase()} (ex: "Qual a demanda de pipas para o fim de semana com vento?")...`}
               value={inputMessage}
               onChange={e => setInputMessage(e.target.value)}
-              className="flex-1 px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500"
+              className="flex-1 px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-white/40"
             />
             <button
               type="submit"
               disabled={isLoading || !inputMessage.trim()}
-              className="bg-purple-600 hover:bg-purple-500 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-lg flex items-center gap-1.5 disabled:opacity-40"
+              className="bg-white hover:bg-slate-200 text-[#0B1120] px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-lg flex items-center gap-1.5 disabled:opacity-40"
             >
               <Send className="w-4 h-4" />
               Enviar

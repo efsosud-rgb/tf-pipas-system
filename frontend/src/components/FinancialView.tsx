@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { ExpensesView } from './ExpensesView';
 import { DREData, CashFlowData, MLForecastMonth } from '../types';
 import {
   TrendingUp,
@@ -49,6 +50,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
   cashflow,
   forecast
 }) => {
+  const [view, setView] = useState<'geral' | 'despesas'>('geral');
   // Configuração do gráfico de Machine Learning de Projeção de Vendas
   const forecastLabels = forecast.map(f => `${f.month_label} (${f.avg_wind_knots} nós)`);
   const forecastUnits = forecast.map(f => f.projected_units);
@@ -60,8 +62,8 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
       {
         label: 'Demanda Projetada ML (Unidades de Pipas)',
         data: forecastUnits,
-        borderColor: '#E63946',
-        backgroundColor: 'rgba(230, 57, 70, 0.25)',
+        borderColor: '#F8FAFC',
+        backgroundColor: 'rgba(248, 250, 252, 0.12)',
         tension: 0.4,
         fill: true,
         yAxisID: 'y',
@@ -69,8 +71,8 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
       {
         label: 'Receita Estimada (R$)',
         data: forecastRevenue,
-        borderColor: '#E9C46A',
-        backgroundColor: 'rgba(233, 196, 106, 0.3)',
+        borderColor: '#94A3B8',
+        backgroundColor: 'rgba(148, 163, 184, 0.25)',
         tension: 0.4,
         yAxisID: 'y1',
       }
@@ -92,8 +94,8 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
       },
       tooltip: {
         backgroundColor: 'rgba(15, 23, 42, 0.9)',
-        titleColor: '#F4A261',
-        borderColor: 'rgba(244, 162, 97, 0.3)',
+        titleColor: '#F8FAFC',
+        borderColor: 'rgba(255, 255, 255, 0.2)',
         borderWidth: 1,
       }
     },
@@ -106,23 +108,47 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
         type: 'linear' as const,
         display: true,
         position: 'left' as const,
-        ticks: { color: '#E63946', font: { size: 10 } },
+        ticks: { color: '#F8FAFC', font: { size: 10 } },
         grid: { color: 'rgba(255, 255, 255, 0.05)' },
-        title: { display: true, text: 'Unidades de Pipas', color: '#E63946', font: { size: 10 } }
+        title: { display: true, text: 'Unidades de Pipas', color: '#F8FAFC', font: { size: 10 } }
       },
       y1: {
         type: 'linear' as const,
         display: true,
         position: 'right' as const,
-        ticks: { color: '#E9C46A', font: { size: 10 } },
+        ticks: { color: '#94A3B8', font: { size: 10 } },
         grid: { drawOnChartArea: false },
-        title: { display: true, text: 'Receita (R$)', color: '#E9C46A', font: { size: 10 } }
+        title: { display: true, text: 'Receita (R$)', color: '#94A3B8', font: { size: 10 } }
       },
     },
   };
 
   return (
     <div className="flex flex-col gap-6 w-full">
+      {/* Alternador Visão geral | Despesas & Parcelas */}
+      <div className="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-2xl p-1.5 w-fit">
+        <button
+          type="button"
+          onClick={() => setView('geral')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            view === 'geral' ? 'bg-white text-[#0B1120]' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          Visão geral (DRE & ML)
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('despesas')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            view === 'despesas' ? 'bg-white text-[#0B1120]' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          Despesas & Parcelas
+        </button>
+      </div>
+
+      {view === 'despesas' ? <ExpensesView /> : (
+      <>
       {/* 4 Cards de Métricas Principais */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="glass-panel p-4 rounded-2xl border-l-4 border-l-emerald-500">
@@ -133,20 +159,20 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             </div>
           </div>
           <h3 className="text-2xl font-bold font-mono text-emerald-400 mt-2">
-            R$ {dre ? Number(dre.gross_revenue).toFixed(2) : '12.786,20'}
+            R$ {dre ? Number(dre.gross_revenue).toFixed(2) : '0,00'}
           </h3>
           <p className="text-[11px] text-slate-400 mt-1">PDV Balcão + Vendas Atacado RJ</p>
         </div>
 
-        <div className="glass-panel p-4 rounded-2xl border-l-4 border-l-amber-500">
+        <div className="glass-panel p-4 rounded-2xl border-l-4 border-l-white/70">
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400 uppercase font-semibold">Margem Bruta (CPV)</span>
-            <div className="p-2 bg-amber-500/10 rounded-lg text-amber-400">
+            <div className="p-2 bg-white/5 rounded-lg text-slate-100">
               <PieChart className="w-4 h-4" />
             </div>
           </div>
-          <h3 className="text-2xl font-bold font-mono text-amber-400 mt-2">
-            {dre ? Number(dre.gross_margin_percent).toFixed(1) : '60.1'}%
+          <h3 className="text-2xl font-bold font-mono text-slate-100 mt-2">
+            {dre ? Number(dre.gross_margin_percent).toFixed(1) : '0.0'}%
           </h3>
           <p className="text-[11px] text-slate-400 mt-1">Alta lucratividade na fabricação própria</p>
         </div>
@@ -159,20 +185,20 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             </div>
           </div>
           <h3 className="text-2xl font-bold font-mono text-blue-400 mt-2">
-            R$ {cashflow ? Number(cashflow.current_balance).toFixed(2) : '3.670,00'}
+            R$ {cashflow ? Number(cashflow.current_balance).toFixed(2) : '0,00'}
           </h3>
           <p className="text-[11px] text-slate-400 mt-1">Disponibilidade imediata (Bancos / PIX)</p>
         </div>
 
-        <div className="glass-panel p-4 rounded-2xl border-l-4 border-l-purple-500">
+        <div className="glass-panel p-4 rounded-2xl border-l-4 border-l-white/40">
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400 uppercase font-semibold">Previsão Demanda Próx. Mês</span>
-            <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400">
+            <div className="p-2 bg-white/5 rounded-lg text-slate-300">
               <Wind className="w-4 h-4" />
             </div>
           </div>
-          <h3 className="text-2xl font-bold font-mono text-purple-300 mt-2">
-            {forecast[0] ? forecast[0].projected_units.toLocaleString() : '17.900'} un
+          <h3 className="text-2xl font-bold font-mono text-slate-300 mt-2">
+            {forecast[0] ? forecast[0].projected_units.toLocaleString() : '0'} un
           </h3>
           <p className="text-[11px] text-slate-400 mt-1">Machine Learning com vento & temporada</p>
         </div>
@@ -180,13 +206,13 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* DRE Gerencial Detalhado */}
-        <div className="lg:col-span-6 glass-panel p-5 rounded-2xl border-t-4 border-t-amber-500 shadow-xl">
+        <div className="lg:col-span-6 glass-panel p-5 rounded-2xl border-t-4 border-t-white/25 shadow-xl">
           <div className="flex items-center justify-between pb-3 border-b border-slate-700/80 mb-4">
             <div>
               <h3 className="font-bold text-base text-white">DRE Gerencial (Demonstração do Resultado)</h3>
               <p className="text-xs text-slate-400">Visão contábil e margem de contribuição da fábrica TF Pipas</p>
             </div>
-            <span className="bg-amber-950 text-amber-300 border border-amber-800 text-[11px] px-2.5 py-0.5 rounded-full font-mono">
+            <span className="bg-white/5 text-slate-200 border border-white/10 text-[11px] px-2.5 py-0.5 rounded-full font-mono">
               {dre?.period || 'Mês Vigente'}
             </span>
           </div>
@@ -195,7 +221,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             {/* 1. Receita Bruta */}
             <div className="flex justify-between p-2 rounded bg-slate-900/80 text-white font-bold">
               <span>(+) RECEITA BRUTA DE VENDAS</span>
-              <span className="text-emerald-400">R$ {dre ? Number(dre.gross_revenue).toFixed(2) : '12.786,20'}</span>
+              <span className="text-emerald-400">R$ {dre ? Number(dre.gross_revenue).toFixed(2) : '0,00'}</span>
             </div>
             <div className="flex justify-between pl-4 pr-2 text-slate-400 text-[11px]">
               <span>• Vendas PDV (Frente de Loja)</span>
@@ -215,7 +241,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             {/* 3. Receita Líquida */}
             <div className="flex justify-between p-2 rounded bg-slate-800/60 font-semibold text-white">
               <span>(=) RECEITA OPERACIONAL LÍQUIDA</span>
-              <span className="text-amber-300">R$ {dre ? Number(dre.net_revenue).toFixed(2) : '12.019,03'}</span>
+              <span className="text-slate-200">R$ {dre ? Number(dre.net_revenue).toFixed(2) : '12.019,03'}</span>
             </div>
 
             {/* 4. CPV (Matérias-Primas) */}
@@ -225,7 +251,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             </div>
 
             {/* 5. Lucro Bruto */}
-            <div className="flex justify-between p-2 rounded bg-amber-950/40 border border-amber-900/50 font-bold text-amber-400">
+            <div className="flex justify-between p-2 rounded bg-white/5 border border-white/10/50 font-bold text-slate-100">
               <span>(=) LUCRO BRUTO / MARGEM CONTRIBUIÇÃO</span>
               <span>R$ {dre ? Number(dre.gross_profit).toFixed(2) : '7.219,03'}</span>
             </div>
@@ -250,9 +276,9 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
               <span>- R$ {dre ? Number(dre.depreciation).toFixed(2) : '415,00'}</span>
             </div>
 
-            <div className="flex justify-between p-2.5 rounded bg-gradient-to-r from-red-950/60 to-slate-900 border border-red-500/40 font-bold text-sm text-white">
+            <div className="flex justify-between p-2.5 rounded bg-slate-900/80 border border-white/15 font-bold text-sm text-white">
               <span>(=) RESULTADO LÍQUIDO DO EXERCÍCIO</span>
-              <span className="font-mono text-amber-300">
+              <span className="font-mono text-slate-200">
                 R$ {dre ? Number(dre.net_profit).toFixed(2) : '-1.495,97'}
               </span>
             </div>
@@ -260,7 +286,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
         </div>
 
         {/* Projeção de Vendas baseada em Machine Learning */}
-        <div className="lg:col-span-6 glass-panel p-5 rounded-2xl border-t-4 border-t-red-500 shadow-xl flex flex-col justify-between">
+        <div className="lg:col-span-6 glass-panel p-5 rounded-2xl border-t-4 border-t-white/60 shadow-xl flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-700/80 mb-4">
               <div className="flex items-center gap-2">
@@ -285,7 +311,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
               {forecast.slice(0, 6).map((f, i) => (
                 <div key={i} className="bg-slate-900/90 border border-slate-800 p-2 rounded-xl text-center">
                   <span className="text-[11px] font-bold text-slate-300 block">{f.month_label}</span>
-                  <span className="text-xs font-mono font-bold text-amber-400 block mt-0.5">
+                  <span className="text-xs font-mono font-bold text-slate-100 block mt-0.5">
                     {f.projected_units.toLocaleString()}
                   </span>
                   <span className="text-[9px] text-slate-500 font-mono block">
@@ -297,7 +323,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
           </div>
 
           <div className="mt-4 p-3 bg-slate-950/70 border border-slate-800 rounded-xl text-xs text-slate-400 flex items-center gap-2">
-            <Wind className="w-5 h-5 text-amber-400 shrink-0" />
+            <Wind className="w-5 h-5 text-slate-100 shrink-0" />
             <span>
               <strong>Insight do Modelo Preditivo:</strong> Julho e Agosto apresentam picos de demanda no Rio de Janeiro devido às férias escolares e ventos costeiros superiores a 16 nós. Recomendado estocar 35.000 varetas de bambu.
             </span>
@@ -309,7 +335,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
       <div className="glass-panel p-5 rounded-2xl">
         <div className="flex items-center justify-between pb-3 border-b border-slate-700/80 mb-4">
           <div className="flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-amber-400" />
+            <Calendar className="w-5 h-5 text-slate-100" />
             <h3 className="font-bold text-base text-white">Fluxo de Caixa (Lançamentos a Pagar e Receber)</h3>
           </div>
           <div className="flex items-center gap-4 text-xs font-mono">
@@ -350,7 +376,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
                   </td>
                   <td className="py-2 px-3">
                     <span className={`text-[10px] px-2 py-0.5 rounded font-semibold uppercase ${
-                      tx.status === 'paid' ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800' : 'bg-amber-950/60 text-amber-400 border border-amber-800'
+                      tx.status === 'paid' ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800' : 'bg-white/5 text-slate-100 border border-white/10'
                     }`}>
                       {tx.status === 'paid' ? 'Liquidado' : 'Pendente'}
                     </span>
@@ -361,6 +387,8 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
           </table>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

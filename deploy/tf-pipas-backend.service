@@ -1,0 +1,19 @@
+[Unit]
+Description=TF Pipas System - API Laravel (artisan serve em 127.0.0.1:8000)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/tfpipas/app/backend
+ExecStart=/usr/bin/php artisan serve --host=127.0.0.1 --port=8000
+Restart=always
+RestartSec=3
+# Não loga para stdout; vai para o journal (journalctl -u tf-pipas-backend)
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

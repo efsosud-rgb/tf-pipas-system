@@ -19,5 +19,8 @@ class FinancialTransaction extends Model
         'status',
         'payment_method',
         'notes',
+        'installment_group',
+        'installment_number',
+        'installment_total',
     ];
 }

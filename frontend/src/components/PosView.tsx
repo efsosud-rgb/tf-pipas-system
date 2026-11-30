@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Product, CartItem, SaleReceipt } from '../types';
+import { apiFetch } from '../lib/api';
 import { NfceThermalReceipt } from './NfceThermalReceipt';
 import {
   Barcode,
@@ -14,7 +15,13 @@ import {
   Check,
   ReceiptText,
   AlertCircle,
-  Keyboard
+  Keyboard,
+  RotateCcw,
+  Tag,
+  PackageOpen,
+  Pause,
+  ArchiveRestore,
+  X
 } from 'lucide-react';
 
 interface PosViewProps {
@@ -26,6 +33,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   const [cart, setCart] = useState<CartItem[]>([]);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeCategory, setActiveCategory] = useState<string>('Todos');
   const [discount, setDiscount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'credit_card' | 'debit_card' | 'cash'>('pix');
   const [amountPaid, setAmountPaid] = useState<string>('');
@@ -36,6 +44,8 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [parked, setParked] = useState<Array<{ id: string; items: CartItem[]; discount: number; at: Date }>>([]);
+  const [showParked, setShowParked] = useState(false);
 
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
@@ -59,6 +69,9 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
       } else if (e.key === 'F8') {
         e.preventDefault();
         setShowDiscountModal(prev => !prev);
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        parkSale();
       } else if (e.key === 'F9') {
         e.preventDefault();
         barcodeInputRef.current?.focus();
@@ -76,8 +89,28 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [cart, showCheckoutModal, isProcessing]);
 
-  const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
+  const subtotal = cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
+  const hasCustomPrice = cart.some(item => Number(item.unitPrice.toFixed(2)) !== Number(Number(item.product.price).toFixed(2)));
   const total = Math.max(0, subtotal - discount);
+
+  const parkSale = () => {
+    if (cart.length === 0) return;
+    setParked(prev => [...prev, { id: Math.random().toString(36).slice(2), items: cart, discount, at: new Date() }].slice(-6));
+    setCart([]);
+    setDiscount(0);
+    setErrorMessage('');
+  };
+
+  const recallSale = (id: string) => {
+    const target = parked.find(p => p.id === id);
+    if (!target) return;
+    if (cart.length > 0 && !window.confirm('O carrinho atual será substituído pela venda segurada. Continuar?')) return;
+    setCart(target.items);
+    setDiscount(target.discount);
+    setParked(prev => prev.filter(p => p.id !== id));
+    setShowParked(false);
+    setErrorMessage('');
+  };
 
   const handleBarcodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,7 +146,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
           i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i
         );
       }
-      return [...prev, { product, quantity: 1 }];
+      return [...prev, { product, quantity: 1, unitPrice: Number(product.price) }];
     });
   };
 
@@ -138,6 +171,24 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
     setCart(prev => prev.filter(item => item.product.id !== productId));
   };
 
+  // Altera o preço unitário do item apenas nesta venda (não altera o preço de tabela do produto)
+  const updateUnitPrice = (productId: number, price: number) => {
+    const safe = isNaN(price) ? 0 : Math.max(0, Math.round(price * 100) / 100);
+    setCart(prev =>
+      prev.map(item =>
+        item.product.id === productId ? { ...item, unitPrice: safe } : item
+      )
+    );
+  };
+
+  const resetUnitPrice = (productId: number) => {
+    setCart(prev =>
+      prev.map(item =>
+        item.product.id === productId ? { ...item, unitPrice: Number(item.product.price) } : item
+      )
+    );
+  };
+
   const openCheckout = () => {
     setAmountPaid(total.toFixed(2));
     setShowCheckoutModal(true);
@@ -148,11 +199,11 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
     setErrorMessage('');
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/pos/checkout', {
+      const response = await apiFetch('/api/pos/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity })),
+          items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, unit_price: i.unitPrice })),
           payment_method: paymentMethod,
           amount_paid: parseFloat(amountPaid) || total,
           discount: discount,
@@ -178,10 +229,13 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
     }
   };
 
+  const categories = Array.from(new Set(products.map(p => p.category))).sort((a, b) => a.localeCompare(b));
   const filteredProducts = products.filter(p =>
-    p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.barcode.includes(searchTerm)
+    (activeCategory === 'Todos' || p.category === activeCategory) && (
+      p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.barcode.includes(searchTerm)
+    )
   );
 
   return (
@@ -189,22 +243,22 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
       {/* Coluna Esquerda: Catálogo Rápido e Scanner de Código de Barras */}
       <div className="flex-1 flex flex-col gap-4">
         {/* Barra de Atalhos e Scanner USB */}
-        <div className="glass-panel p-4 rounded-2xl flex flex-col sm:flex-row gap-4 items-center justify-between border-l-4 border-l-red-500">
+        <div className="glass-panel p-4 rounded-2xl flex flex-col sm:flex-row gap-4 items-center justify-between border-l-4 border-l-white/70">
           <form onSubmit={handleBarcodeSubmit} className="flex-1 flex items-center gap-2 w-full">
             <div className="relative flex-1">
-              <Barcode className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-amber-400" />
+              <Barcode className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-100" />
               <input
                 ref={barcodeInputRef}
                 type="text"
                 placeholder="Escaneie ou digite o código de barras (F9)..."
                 value={barcodeInput}
                 onChange={e => setBarcodeInput(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:border-red-500 font-mono text-sm"
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:border-white/40 font-mono text-sm"
               />
             </div>
             <button
               type="submit"
-              className="bg-red-600 hover:bg-red-500 text-white px-4 py-2.5 rounded-xl font-medium text-sm transition-all shadow-md shrink-0"
+              className="bg-white hover:bg-slate-200 text-[#0B1120] px-5 py-2.5 rounded-xl font-bold text-sm transition-all shadow-md shrink-0"
             >
               Adicionar
             </button>
@@ -216,9 +270,10 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
               <Keyboard className="w-3 h-3 text-red-400" /> F2 Checkout
             </span>
             <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700">F4 Cancelar</span>
+            <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700">F6 Segurar</span>
             <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700">F8 Desconto</span>
             <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700">F9 Scanner</span>
-            <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700 text-amber-300 font-semibold">F12 Emitir NFC-e</span>
+            <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700 text-slate-200 font-semibold">F12 Emitir NFC-e</span>
           </div>
         </div>
 
@@ -239,11 +294,40 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 placeholder="Pesquisar raia, biquinho, combate, carretilha..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-amber-400"
+                className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-white/40"
               />
             </div>
             <span className="text-xs text-slate-400">{filteredProducts.length} itens no catálogo</span>
           </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-3 no-scrollbar">
+            {['Todos', ...categories].map(cat => (
+              <button
+                key={cat}
+                onClick={() => setActiveCategory(cat)}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap border transition-all ${
+                  activeCategory === cat
+                    ? 'bg-white text-[#0B1120] border-white'
+                    : 'bg-slate-800/60 text-slate-300 border-slate-700/70 hover:text-white hover:border-white/40'
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5" />
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {filteredProducts.length === 0 && (
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-12 text-slate-500">
+              <PackageOpen className="w-14 h-14 text-slate-700 mb-3" strokeWidth={1.5} />
+              <p className="text-base font-semibold text-slate-300">Catálogo vazio</p>
+              <p className="text-xs mt-1 max-w-sm">
+                {products.length === 0
+                  ? 'Nenhum produto cadastrado ainda. Use a aba “Produtos & Pricing” para cadastrar o catálogo real da loja.'
+                  : 'Nenhum item encontrado para este filtro. Troque a categoria ou limpe a busca.'}
+              </p>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 overflow-y-auto max-h-[520px] pr-1">
             {filteredProducts.map(product => {
@@ -252,15 +336,15 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 <div
                   key={product.id}
                   onClick={() => inStock && addToCart(product)}
-                  className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between ${
+                  className={`p-4 rounded-2xl border-2 transition-all flex flex-col justify-between min-h-[140px] ${
                     inStock
-                      ? 'bg-slate-800/40 border-slate-700/80 hover:border-amber-500/60 hover:bg-slate-800/80 cursor-pointer'
+                      ? 'bg-slate-800/40 border-slate-700/80 hover:border-white/25 hover:bg-slate-800/80 cursor-pointer'
                       : 'bg-red-950/20 border-red-900/40 opacity-60 cursor-not-allowed'
                   }`}
                 >
                   <div>
                     <div className="flex items-start justify-between gap-1 mb-1">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+                      <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-100">
                         {product.category}
                       </span>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-medium ${
@@ -269,13 +353,13 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                         {product.stock_qty} un
                       </span>
                     </div>
-                    <h3 className="font-semibold text-sm text-white line-clamp-1">{product.name}</h3>
+                    <h3 className="font-extrabold text-base text-white line-clamp-1 leading-snug mt-0.5">{product.name}</h3>
                     <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">{product.description}</p>
                   </div>
 
                   <div className="mt-3 flex items-center justify-between pt-2 border-t border-slate-700/40">
                     <span className="font-mono text-xs text-slate-400">{product.barcode}</span>
-                    <span className="text-base font-bold text-amber-400 font-mono">
+                    <span className="text-2xl font-black text-white font-mono tracking-tight">
                       R$ {Number(product.price).toFixed(2)}
                     </span>
                   </div>
@@ -288,15 +372,71 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
       {/* Coluna Direita: Carrinho Transacional e Fechamento */}
       <div className="w-full lg:w-[420px] flex flex-col gap-4">
-        <div className="glass-panel p-5 rounded-2xl flex flex-col flex-1 border-t-4 border-t-amber-500 shadow-xl">
+        <div className="glass-panel p-5 rounded-2xl flex flex-col flex-1 border-t-4 border-t-white/25 shadow-xl">
           <div className="flex items-center justify-between pb-3 border-b border-slate-700">
             <div className="flex items-center gap-2">
-              <ShoppingCart className="w-5 h-5 text-amber-400" />
+              <ShoppingCart className="w-5 h-5 text-slate-100" />
               <h2 className="font-bold text-lg text-white">Carrinho PDV</h2>
             </div>
-            <span className="bg-red-900/50 text-red-200 text-xs px-2.5 py-1 rounded-full font-semibold border border-red-700/50">
-              {cart.reduce((a, b) => a + b.quantity, 0)} itens
-            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={parkSale}
+                disabled={cart.length === 0}
+                title="Segurar venda (F6): guarda o carrinho e libera o caixa"
+                className="p-2 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-300 hover:text-white hover:border-white/40 transition-colors disabled:opacity-30"
+              >
+                <Pause className="w-4 h-4" />
+              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowParked(v => !v)}
+                  title="Recuperar venda segurada"
+                  className="p-2 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-300 hover:text-white hover:border-white/40 transition-colors relative"
+                >
+                  <ArchiveRestore className="w-4 h-4" />
+                  {parked.length > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white text-[#0B1120] text-[10px] font-black flex items-center justify-center border border-[#0B1120]">
+                      {parked.length}
+                    </span>
+                  )}
+                </button>
+                {showParked && (
+                  <div className="absolute right-0 top-11 z-30 w-80 glass-panel rounded-2xl border border-slate-700 shadow-2xl overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-slate-300">Vendas seguradas</span>
+                      <button type="button" onClick={() => setShowParked(false)} className="text-slate-500 hover:text-white"><X className="w-4 h-4" /></button>
+                    </div>
+                    {parked.length === 0 ? (
+                      <p className="px-4 py-5 text-xs text-slate-500 text-center">Nenhuma venda segurada. Clique em ⏸ ou pressione F6 para segurar o carrinho atual.</p>
+                    ) : (
+                      <ul className="divide-y divide-slate-800 max-h-64 overflow-y-auto">
+                        {parked.map(p => {
+                          const total = p.items.reduce((a, i) => a + i.unitPrice * i.quantity, 0) - p.discount;
+                          const units = p.items.reduce((a, i) => a + i.quantity, 0);
+                          return (
+                            <li key={p.id}>
+                              <button type="button" onClick={() => recallSale(p.id)} className="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-white/5 transition-colors text-left">
+                                <span className="text-[11px] font-mono text-slate-500 w-12 shrink-0">{p.at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                                <span className="flex-1 min-w-0">
+                                  <span className="block text-xs font-semibold text-white truncate">{p.items[0]?.product.name}{p.items.length > 1 ? ` +${p.items.length - 1}` : ''}</span>
+                                  <span className="block text-[10px] text-slate-500">{units} un · R$ {Math.max(0, total).toFixed(2)}</span>
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-200 uppercase">Recuperar</span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+              <span className="bg-slate-800/80 text-slate-200 text-xs px-2.5 py-1 rounded-full font-semibold border border-white/10">
+                {cart.reduce((a, b) => a + b.quantity, 0)} itens
+              </span>
+            </div>
           </div>
 
           {/* Lista de Itens do Carrinho */}
@@ -315,9 +455,41 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 >
                   <div className="flex-1 min-w-0">
                     <h4 className="font-medium text-xs text-white truncate">{item.product.name}</h4>
-                    <span className="text-[11px] text-amber-400/90 font-mono">
-                      R$ {Number(item.product.price).toFixed(2)} un
-                    </span>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="text-[10px] text-slate-500 font-mono">R$</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={item.unitPrice}
+                        onClick={e => e.stopPropagation()}
+                        onFocus={e => e.target.select()}
+                        onChange={e => updateUnitPrice(item.product.id, e.target.valueAsNumber)}
+                        title="Alterar preço apenas nesta venda"
+                        className={`w-20 px-1.5 py-0.5 bg-slate-950 border rounded-md text-[11px] font-mono text-right focus:outline-none transition-colors ${
+                          Number(item.unitPrice.toFixed(2)) !== Number(Number(item.product.price).toFixed(2))
+                            ? 'border-white/25 text-slate-200'
+                            : 'border-slate-700 text-slate-100/90 focus:border-white/25'
+                        }`}
+                      />
+                      <span className="text-[10px] text-slate-500 font-mono">un</span>
+                      {Number(item.unitPrice.toFixed(2)) !== Number(Number(item.product.price).toFixed(2)) && (
+                        <button
+                          type="button"
+                          onClick={() => resetUnitPrice(item.product.id)}
+                          title={`Restaurar preço de tabela (R$ ${Number(item.product.price).toFixed(2)})`}
+                          className="p-0.5 text-slate-100 hover:text-slate-200 transition-colors"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                    {Number(item.unitPrice.toFixed(2)) !== Number(Number(item.product.price).toFixed(2)) && (
+                      <span className="text-[9px] text-slate-400 font-mono line-through">
+                        tabela R$ {Number(item.product.price).toFixed(2)}
+                      </span>
+                    )}
                   </div>
 
                   {/* Quantidade */}
@@ -340,7 +512,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                   </div>
 
                   <span className="font-bold text-xs text-white font-mono min-w-[65px] text-right">
-                    R$ {(item.product.price * item.quantity).toFixed(2)}
+                    R$ {(item.unitPrice * item.quantity).toFixed(2)}
                   </span>
 
                   <button
@@ -368,9 +540,17 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
               </div>
             )}
 
+            {hasCustomPrice && (
+              <div className="flex justify-between text-[10px] text-slate-300">
+                <span className="flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" /> Itens com preço alterado nesta venda
+                </span>
+              </div>
+            )}
+
             <div className="flex justify-between text-lg font-bold text-white pt-2 border-t border-slate-800">
               <span>Total a Pagar:</span>
-              <span className="font-mono text-amber-400 text-xl">R$ {total.toFixed(2)}</span>
+              <span className="font-mono text-slate-100 text-xl">R$ {total.toFixed(2)}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-2">
@@ -392,7 +572,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
             <button
               onClick={openCheckout}
               disabled={cart.length === 0}
-              className="w-full bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-yellow-400 text-white font-bold py-3.5 rounded-xl shadow-lg disabled:opacity-40 transition-all flex items-center justify-center gap-2 mt-2 text-sm"
+              className="w-full bg-white hover:bg-slate-200 text-[#0B1120] font-extrabold py-3.5 rounded-xl shadow-lg disabled:opacity-40 transition-all flex items-center justify-center gap-2 mt-2 text-sm"
             >
               <ReceiptText className="w-5 h-5" />
               Finalizar Venda & NFC-e (F2 / F12)
@@ -422,13 +602,13 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
               <div className="flex gap-2">
                 <button
                   onClick={() => setDiscount(subtotal * 0.05)}
-                  className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-amber-300"
+                  className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-200"
                 >
                   5% Off
                 </button>
                 <button
                   onClick={() => setDiscount(subtotal * 0.10)}
-                  className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-amber-300"
+                  className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-200"
                 >
                   10% Off
                 </button>
@@ -443,7 +623,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
             <div className="flex justify-end gap-2 mt-5">
               <button
                 onClick={() => setShowDiscountModal(false)}
-                className="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-xl text-xs font-semibold"
+                className="bg-slate-800 hover:bg-slate-700 text-white border border-white/15 px-4 py-2 rounded-xl text-xs font-semibold"
               >
                 Concluir
               </button>
@@ -461,7 +641,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 <h3 className="font-bold text-lg text-white">Fechamento de Caixa - TF Pipas</h3>
                 <p className="text-xs text-slate-400">SEFAZ-RJ NFC-e Modelo 65 - Emissão Homologada</p>
               </div>
-              <span className="text-2xl font-mono font-bold text-amber-400">
+              <span className="text-2xl font-mono font-bold text-slate-100">
                 R$ {total.toFixed(2)}
               </span>
             </div>
@@ -478,7 +658,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                     onClick={() => setPaymentMethod('pix')}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'pix'
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
+                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
                         : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
                     }`}
                   >
@@ -491,7 +671,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                     onClick={() => setPaymentMethod('credit_card')}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'credit_card'
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
+                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
                         : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
                     }`}
                   >
@@ -504,11 +684,11 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                     onClick={() => setPaymentMethod('debit_card')}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'debit_card'
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
+                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
                         : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
                     }`}
                   >
-                    <CreditCard className="w-5 h-5 text-indigo-400" />
+                    <CreditCard className="w-5 h-5 text-slate-200" />
                     <span className="text-xs font-bold">Cartão Débito</span>
                   </button>
 
@@ -517,7 +697,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                     onClick={() => setPaymentMethod('cash')}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'cash'
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
+                        ? 'bg-white/10 border-white/40 text-slate-200 shadow-md shadow-black/30'
                         : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:bg-slate-800'
                     }`}
                   >
@@ -604,14 +784,14 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 type="button"
                 disabled={isProcessing}
                 onClick={handleConfirmCheckout}
-                className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white rounded-xl text-xs font-bold shadow-lg disabled:opacity-50"
+                className="flex items-center gap-2 px-6 py-2 bg-white hover:bg-slate-200 text-[#0B1120] rounded-xl text-xs font-extrabold shadow-lg disabled:opacity-50"
               >
                 {isProcessing ? (
-                  <span>Emitindo SEFAZ-RJ...</span>
+                  <span>Emitindo NFC-e SIMULADA...</span>
                 ) : (
                   <>
                     <Check className="w-4 h-4" />
-                    Autorizar NFC-e & Concluir (F12)
+                    Emitir NFC-e (SIMULADA) & Concluir (F12)
                   </>
                 )}
               </button>

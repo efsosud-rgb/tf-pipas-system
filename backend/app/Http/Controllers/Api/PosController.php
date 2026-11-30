@@ -27,6 +27,7 @@ class PosController extends Controller
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
+            'items.*.unit_price' => 'nullable|numeric|min:0',
             'payment_method' => 'required|in:pix,credit_card,debit_card,cash',
             'amount_paid' => 'required|numeric|min:0',
             'discount' => 'nullable|numeric|min:0',
@@ -55,7 +56,12 @@ class PosController extends Controller
 
             foreach ($itemsInput as $item) {
                 $product = Product::lockForUpdate()->findOrFail($item['product_id']);
-                $itemSubtotal = $product->price * $item['quantity'];
+                // Preço praticado na venda: permite alteração no momento do checkout (PDV),
+                // mantendo o preço de tabela do produto como padrão quando não informado.
+                $unitPrice = isset($item['unit_price']) && $item['unit_price'] !== null && $item['unit_price'] !== ''
+                    ? round((float) $item['unit_price'], 2)
+                    : (float) $product->price;
+                $itemSubtotal = round($unitPrice * $item['quantity'], 2);
                 $subtotal += $itemSubtotal;
 
                 // Baixa automática no estoque do produto acabado
@@ -64,10 +70,12 @@ class PosController extends Controller
                 $itemsData[] = [
                     'product_id' => $product->id,
                     'quantity' => $item['quantity'],
-                    'unit_price' => $product->price,
+                    'unit_price' => $unitPrice,
                     'subtotal' => $itemSubtotal,
                 ];
             }
+
+            $subtotal = round($subtotal, 2);
 
             $total = max(0, $subtotal - $discount);
             $changeAmount = ($paymentMethod === 'cash' && $amountPaid > $total) ? round($amountPaid - $total, 2) : 0;

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MaterialItem, Product, ProductionOrder } from '../types';
+import { apiFetch } from '../lib/api';
 import {
   Factory,
   Layers,
@@ -91,9 +92,8 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
     setSuccessMessage('');
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/production-orders', {
+      const response = await apiFetch('/api/production-orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           product_id: selectedProduct.id,
           quantity: productionQty,
@@ -119,7 +119,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
     <div className="flex flex-col gap-6 w-full">
       {/* Cards de Métricas do Chão de Fábrica */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="glass-panel p-4 rounded-2xl flex items-center justify-between border-l-4 border-l-red-500">
+        <div className="glass-panel p-4 rounded-2xl flex items-center justify-between border-l-4 border-l-white/70">
           <div>
             <span className="text-xs text-slate-400 uppercase font-semibold">Total Matérias-Primas</span>
             <h3 className="text-2xl font-bold font-mono text-white mt-1">
@@ -132,15 +132,15 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
           </div>
         </div>
 
-        <div className="glass-panel p-4 rounded-2xl flex items-center justify-between border-l-4 border-l-amber-500">
+        <div className="glass-panel p-4 rounded-2xl flex items-center justify-between border-l-4 border-l-white/70">
           <div>
             <span className="text-xs text-slate-400 uppercase font-semibold">Estoque Pipas Acabadas</span>
-            <h3 className="text-2xl font-bold font-mono text-amber-400 mt-1">
+            <h3 className="text-2xl font-bold font-mono text-slate-100 mt-1">
               {products.reduce((acc, p) => acc + Number(p.stock_qty), 0).toLocaleString()} unidades
             </h3>
-            <span className="text-[11px] text-amber-300">Prontas para expedição e PDV</span>
+            <span className="text-[11px] text-slate-200">Prontas para expedição e PDV</span>
           </div>
-          <div className="p-3 bg-amber-500/10 rounded-xl text-amber-400">
+          <div className="p-3 bg-white/5 rounded-xl text-slate-100">
             <Package className="w-6 h-6" />
           </div>
         </div>
@@ -161,10 +161,10 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Painel de Transformação Industrial / Emissão de OP */}
-        <div className="lg:col-span-7 glass-panel p-5 rounded-2xl border-t-4 border-t-red-500 shadow-xl flex flex-col justify-between">
+        <div className="lg:col-span-7 glass-panel p-5 rounded-2xl border-t-4 border-t-white/60 shadow-xl flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 pb-3 border-b border-slate-700/80 mb-4">
-              <Hammer className="w-5 h-5 text-red-500" />
+              <Hammer className="w-5 h-5 text-slate-200" />
               <div>
                 <h3 className="font-bold text-base text-white">Ordem de Produção & Transformação de Insumos</h3>
                 <p className="text-xs text-slate-400">Baixa atômica de bambu, fibra e papel transformados em estoque final</p>
@@ -194,7 +194,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                   <select
                     value={selectedProductId}
                     onChange={e => setSelectedProductId(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-red-500"
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-white/40"
                   >
                     {products.map(p => (
                       <option key={p.id} value={p.id}>
@@ -214,7 +214,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                     max="10000"
                     value={productionQty}
                     onChange={e => setProductionQty(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white font-mono focus:outline-none focus:border-red-500"
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white font-mono focus:outline-none focus:border-white/40"
                   />
                 </div>
               </div>
@@ -234,7 +234,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
               {/* Tabela do Bill of Materials (BOM) Dinâmico */}
               <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-100 uppercase tracking-wider flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
                     Consumo Estimado de Insumos (BOM)
                   </span>
@@ -272,7 +272,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
               <div className="pt-2 flex justify-between items-center">
                 <div className="text-xs text-slate-400">
                   <span>Custo fabril estimado: </span>
-                  <span className="font-mono font-bold text-amber-400">
+                  <span className="font-mono font-bold text-slate-100">
                     R$ {(productionQty * (selectedProduct?.cost_price || 0.85)).toFixed(2)}
                   </span>
                 </div>
@@ -280,7 +280,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting || hasInsufficientMaterial}
-                  className="bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg transition-all flex items-center gap-2 text-xs disabled:opacity-40"
+                  className="bg-gradient-to-r from-white to-slate-200 hover:to-white text-[#0B1120] font-bold px-5 py-2.5 rounded-xl shadow-lg transition-all flex items-center gap-2 text-xs disabled:opacity-40"
                 >
                   {isSubmitting ? (
                     <>
@@ -350,7 +350,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
       {/* Histórico Recente de Ordens de Produção Executadas */}
       <div className="glass-panel p-5 rounded-2xl">
         <h3 className="font-bold text-sm text-white mb-3 flex items-center gap-2">
-          <Factory className="w-4 h-4 text-amber-400" />
+          <Factory className="w-4 h-4 text-slate-100" />
           Histórico de Transformações & Lotes Fabricados
         </h3>
         <div className="overflow-x-auto">
@@ -368,7 +368,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
             <tbody className="divide-y divide-slate-800">
               {orders.slice(0, 6).map(order => (
                 <tr key={order.id} className="hover:bg-slate-900/40">
-                  <td className="py-2 px-3 font-mono font-bold text-amber-400">{order.order_number}</td>
+                  <td className="py-2 px-3 font-mono font-bold text-slate-100">{order.order_number}</td>
                   <td className="py-2 px-3 text-white">{order.product?.name || `Produto #${order.product_id}`}</td>
                   <td className="py-2 px-3 font-mono font-semibold text-emerald-400">{order.produced_quantity} un</td>
                   <td className="py-2 px-3 font-mono">R$ {Number(order.total_cost).toFixed(2)}</td>

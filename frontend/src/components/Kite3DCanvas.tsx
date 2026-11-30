@@ -29,15 +29,15 @@ export const Kite3DCanvas: React.FC<Kite3DCanvasProps> = ({ compact = false }) =
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
     scene.add(ambientLight);
 
-    const dirLight1 = new THREE.DirectionalLight(0xe63946, 2.5); // Vermelho Carmim
+    const dirLight1 = new THREE.DirectionalLight(0xf8fafc, 2.2); // Luz clara (marca)
     dirLight1.position.set(5, 5, 5);
     scene.add(dirLight1);
 
-    const dirLight2 = new THREE.DirectionalLight(0xf4a261, 2.0); // Laranja Sunset
+    const dirLight2 = new THREE.DirectionalLight(0x94a3b8, 1.8); // Luz neutra
     dirLight2.position.set(-5, -3, 3);
     scene.add(dirLight2);
 
-    const pointLight = new THREE.PointLight(0xe9c46a, 2.0, 10); // Amarelo Dourado
+    const pointLight = new THREE.PointLight(0xffffff, 1.6, 10); // Luz branca
     pointLight.position.set(0, 0, 3);
     scene.add(pointLight);
 
@@ -57,7 +57,7 @@ export const Kite3DCanvas: React.FC<Kite3DCanvasProps> = ({ compact = false }) =
     const geometry = new THREE.ShapeGeometry(shape);
     // Double-sided translucent kite paper
     const paperMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xe63946,
+      color: 0xf8fafc,   // face clara da pipa (marca)
       emissive: 0x6e0d16,
       roughness: 0.2,
       metalness: 0.1,
@@ -80,7 +80,7 @@ export const Kite3DCanvas: React.FC<Kite3DCanvasProps> = ({ compact = false }) =
     stripeShape.closePath();
     const stripeGeom = new THREE.ShapeGeometry(stripeShape);
     const stripeMat = new THREE.MeshStandardMaterial({
-      color: 0xf4a261,
+      color: 0x111827,   // face escura da pipa (marca)
       emissive: 0xd97724,
       side: THREE.DoubleSide,
       transparent: true,
@@ -99,7 +99,7 @@ export const Kite3DCanvas: React.FC<Kite3DCanvasProps> = ({ compact = false }) =
     coreShape.closePath();
     const coreGeom = new THREE.ShapeGeometry(coreShape);
     const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xe9c46a,
+      color: 0xf8fafc,   // varetas/detalhes claros
       side: THREE.DoubleSide,
     });
     const coreMesh = new THREE.Mesh(coreGeom, coreMat);
@@ -130,7 +130,7 @@ export const Kite3DCanvas: React.FC<Kite3DCanvasProps> = ({ compact = false }) =
     // 3. Cauda Dinâmica Articulada com Curvas de Bézier e fitilhos ondulantes
     const TAIL_SEGMENTS = 14;
     const tailMeshes: THREE.Mesh[] = [];
-    const tailColors = [0xe63946, 0xf4a261, 0xe9c46a, 0xffffff];
+    const tailColors = [0xf8fafc, 0x1f2937, 0xf8fafc, 0x1f2937];
 
     for (let i = 0; i < TAIL_SEGMENTS; i++) {
       // Fitilho de plástico estilizado
@@ -151,9 +151,9 @@ export const Kite3DCanvas: React.FC<Kite3DCanvasProps> = ({ compact = false }) =
     const positions = new Float32Array(particleCount * 3);
     const pColors = new Float32Array(particleCount * 3);
 
-    const c1 = new THREE.Color(0xe63946);
-    const c2 = new THREE.Color(0xf4a261);
-    const c3 = new THREE.Color(0xe9c46a);
+    const c1 = new THREE.Color(0xf8fafc);
+    const c2 = new THREE.Color(0x334155);
+    const c3 = new THREE.Color(0x94a3b8);
 
     for (let i = 0; i < particleCount * 3; i += 3) {
       positions[i] = (Math.random() - 0.5) * 8;

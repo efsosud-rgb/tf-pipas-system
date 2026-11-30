@@ -20,3 +20,7 @@ Thumbs.db
 ai-service/.pytest_cache
 ai-service/__pycache__
 ai-service/*/__pycache__
+
+# Artefatos de entrega/screenshot (não sobem para o GitHub)
+TF-Pipas-*.zip
+tf-pipas-frontend-imgs/

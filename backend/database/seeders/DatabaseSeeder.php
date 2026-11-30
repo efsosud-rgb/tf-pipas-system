@@ -2,24 +2,26 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
-     * Seed the application's database.
+     * Seed do banco de dados.
+     *
+     * Segurança: NENHUM usuário com senha conhecida é criado aqui.
+     * O administrador é criado explicitamente com:
+     *
+     *   php artisan tf-pipas:create-admin
+     *
+     * Dados de demonstração (insumos/produtos/financeiro) são opcionais e
+     * idempotência não é garantida — rode apenas uma vez, se desejar:
+     *
+     *   php artisan db:seed --class=FactorySeeder
+     *   php artisan db:seed --class=FinancialSeeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        //
     }
 }

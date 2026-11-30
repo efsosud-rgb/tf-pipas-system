@@ -1,0 +1,14 @@
+{
+  "name": "TF Pipas · Gestão da Loja",
+  "short_name": "TF Pipas",
+  "description": "TF Pipas · Gestão da Loja: PDV com NFC-e, fábrica (BOM), financeiro e IA preditiva.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/assets/favicon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/favicon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

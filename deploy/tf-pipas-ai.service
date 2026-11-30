@@ -1,0 +1,19 @@
+[Unit]
+Description=TF Pipas System - AI Service (FastAPI/uvicorn em 127.0.0.1:8001) [OPCIONAL]
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/tfpipas/app/ai-service
+Environment="PATH=/opt/tfpipas/app/ai-service/.venv/bin:/usr/bin"
+ExecStart=/opt/tfpipas/app/ai-service/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001 --workers 1
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

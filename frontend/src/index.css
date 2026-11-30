@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --tf-carmim: #E63946;
-  --tf-orange: #F4A261;
-  --tf-yellow: #E9C46A;
+  /* Logo TF Pipas: preto e branco */
+  --tf-ink: #0B1120;
+  --tf-paper: #F8FAFC;
   --tf-dark: #0F172A;
-  --tf-glass-bg: rgba(15, 23, 42, 0.75);
-  --tf-glass-border: rgba(244, 162, 97, 0.2);
+  --tf-glass-bg: rgba(11, 17, 32, 0.78);
+  --tf-glass-border: rgba(255, 255, 255, 0.10);
 }
 
 body {
@@ -26,19 +26,20 @@ body {
 }
 
 .glass-panel-glow {
-  background: rgba(15, 23, 42, 0.85);
+  background: rgba(11, 17, 32, 0.88);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(244, 162, 97, 0.25);
-  box-shadow: 0 0 25px -5px rgba(230, 57, 70, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 0 25px -8px rgba(255, 255, 255, 0.15);
 }
 
 .gradient-tf {
-  background: linear-gradient(135deg, #E63946 0%, #F4A261 50%, #E9C46A 100%);
+  background: linear-gradient(135deg, #FFFFFF 0%, #CBD5E1 100%);
 }
 
 .gradient-text {
-  background: linear-gradient(135deg, #E63946 0%, #F4A261 50%, #E9C46A 100%);
+  background: linear-gradient(180deg, #FFFFFF 0%, #CBD5E1 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
