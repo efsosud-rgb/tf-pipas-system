@@ -9,6 +9,14 @@ computador da loja, **sem internet e sem mensalidade**. Tempo médio: 40–60 mi
 
 ---
 
+## Instalação guiada (recomendada para quem não é da área)
+
+Além dos passos manuais abaixo, o ZIP **`TF-Pipas-cloud-deploy.zip`** traz o
+**`Instalar-TF-Pipas.bat`** na raiz: extraia em `C:\tf-pipas` e dê **duplo clique**
+— ele instala backend, banco, migrações, atalho no desktop e inicialização
+sozinho (só pede o Laragon instalado antes). Se algo falhar, ele para e aponta
+o log — aí use o passo a passo manual abaixo.
+
 ## O que você precisa
 
 | Item | Como conseguir | Custo |
