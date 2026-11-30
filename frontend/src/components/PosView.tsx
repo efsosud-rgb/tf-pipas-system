@@ -453,7 +453,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
         </div>
       )}
 
-      {{/* Modal de Checkout e Formas de Pagamento */}}
+      {/* Modal de Checkout e Formas de Pagamento */}
       {showCheckoutModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col">
@@ -570,7 +570,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 </div>
               )}
 
-              {{/* Dados do Cliente (opcional) */}}
+              {/* Dados do Cliente (opcional) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
                   <label className="text-xs text-slate-400 block mb-1">Nome no Cupom:</label>

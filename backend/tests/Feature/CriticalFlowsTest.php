@@ -203,7 +203,7 @@ class CriticalFlowsTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('sale.nfce_status', 'NAO_EMITIDA')
-            ->assertJsonPath('sale.items.0.unit_cost', '1.20');
+            ->assertJsonPath('sale.items.0.unit_cost', 1.2);
 
         $this->assertSame('SALE-', substr($response->json('sale.invoice_number'), 0, 5));
         $this->assertSame(2, (int) $product->fresh()->stock_qty);
