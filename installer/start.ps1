@@ -91,10 +91,11 @@ post_max_size=20M
 display_errors=Off
 log_errors=On
 "@
-[System.IO.File]::WriteAllText($phpIni, $phpIniContent, (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($phpIni, $phpIniContent, [System.Text.UTF8Encoding]::new($false))
 
 $dbPathForEnv = $dbFile.Replace('\', '/')
-if (-not (Test-Path $envFile)) {
+$envWasCreated = -not (Test-Path $envFile)
+if ($envWasCreated) {
     $envContent = @"
 APP_NAME="TF Pipas System"
 APP_ENV=production
@@ -124,10 +125,10 @@ BROADCAST_CONNECTION=log
 FILESYSTEM_DISK=local
 MAIL_MAILER=log
 "@
-    [System.IO.File]::WriteAllText($envFile, $envContent, (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($envFile, $envContent, [System.Text.UTF8Encoding]::new($false))
 }
 
-# Se a API já está no ar, somente garante o serviço de IA e abre a interface.
+# Não execute migrations enquanto outra instância do ERP estiver aberta.
 if (Test-BackendHealth) {
     Start-AiService
     if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:8000/' }
@@ -158,9 +159,13 @@ if ($databaseExists) {
     New-Item -ItemType File -Force -Path $dbFile | Out-Null
 }
 
+$envText = Get-Content -LiteralPath $envFile -Raw
+$appKeyMatch = [regex]::Match($envText, '(?m)^APP_KEY\s*=\s*"?([^"\r\n]*)"?\s*$')
+$needsKey = $envWasCreated -or -not $appKeyMatch.Success -or [string]::IsNullOrWhiteSpace($appKeyMatch.Groups[1].Value)
+
 Push-Location $backendDir
 try {
-    if (-not $databaseExists) {
+    if ($needsKey) {
         & $phpExe -c $phpIni artisan key:generate --force --no-interaction
         if ($LASTEXITCODE -ne 0) {
             Stop-WithError 'Não foi possível gerar a chave de segurança da aplicação.'
