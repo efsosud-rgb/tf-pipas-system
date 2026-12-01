@@ -10,10 +10,8 @@ AppPublisher=TF Pipas
 DefaultDirName={localappdata}\Programs\TF Pipas
 DefaultGroupName=TF Pipas System
 UninstallDisplayName=TF Pipas System
-UninstallDisplayIcon={app}\launcher\TF-Pipas.ico
 OutputDir=build\output
 OutputBaseFilename=TF-Pipas-Setup-x64
-SetupIconFile=assets\TF-Pipas.ico
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=lowest
@@ -38,9 +36,9 @@ Name: "{localappdata}\TF Pipas\run"
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\TF Pipas System"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launcher\start.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\launcher\TF-Pipas.ico"
+Name: "{userprograms}\TF Pipas System"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launcher\start.ps1"""; WorkingDir: "{app}"
 Name: "{userprograms}\Parar TF Pipas"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launcher\stop.ps1"""; WorkingDir: "{app}"
-Name: "{userdesktop}\TF Pipas System"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launcher\start.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\launcher\TF-Pipas.ico"; Tasks: desktopicon
+Name: "{userdesktop}\TF Pipas System"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launcher\start.ps1"""; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDescription: "Atalhos:"; Flags: checkedonce
@@ -50,6 +48,3 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launcher\stop.ps1"""; WorkingDir: "{app}"; Flags: runhidden waituntilterminated
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}"
