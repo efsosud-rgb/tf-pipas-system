@@ -34,6 +34,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate PowerShell launcher scripts
+        shell: pwsh
+        run: |
+          foreach ($file in @("installer\start.ps1", "installer\stop.ps1")) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List
+              throw "PowerShell syntax validation failed: $file"
+            }
+          }
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
