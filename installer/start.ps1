@@ -200,8 +200,8 @@ try {
     Pop-Location
 }
 
-# O serviço atende somente o próprio PC (127.0.0.1), sem exposição à rede da loja.
-$backendArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8000 -t public'
+# O router do PHP embutido encaminha APIs ao Laravel e entrega arquivos estáticos diretamente.
+$backendArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8000 -t public router.php'
 $backendProcess = Start-Process -FilePath $phpExe -ArgumentList $backendArgs -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'backend-out.log') -RedirectStandardError (Join-Path $logDir 'backend-error.log') -PassThru
 Set-Content -Path (Join-Path $runDir 'backend.pid') -Value $backendProcess.Id -Encoding ASCII
 
