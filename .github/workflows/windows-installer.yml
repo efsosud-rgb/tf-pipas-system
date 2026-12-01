@@ -1,15 +1,6 @@
 name: Windows installer
 
 on:
-  push:
-    branches:
-      - feature/windows-installer
-    paths:
-      - ".github/workflows/windows-installer.yml"
-      - "installer/**"
-      - "backend/**"
-      - "frontend/**"
-      - "ai-service/**"
   pull_request:
     branches:
       - main
@@ -156,10 +147,6 @@ jobs:
           extension=curl
           extension=fileinfo
           extension=zip
-          extension=dom
-          extension=simplexml
-          extension=xmlreader
-          extension=xmlwriter
           date.timezone=America/Sao_Paulo
           memory_limit=512M
           display_errors=Off
