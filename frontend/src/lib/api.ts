@@ -1,6 +1,7 @@
 const API_DEFAULT = 'http://127.0.0.1:8000/api';
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || API_DEFAULT).replace(/\/+$/, '');
+export const AI_SERVICE_BASE_URL = (import.meta.env.VITE_AI_BASE_URL || 'http://127.0.0.1:8001').replace(/\/+$/, '');
 const TOKEN_KEY = 'tf-pipas-api-token';
 
 export function getApiToken(): string | null {

@@ -92,6 +92,7 @@ class CriticalFlowsTest extends TestCase
             'items' => [['product_id' => $product->id, 'quantity' => 1]],
             'payment_method' => 'pix',
             'amount_paid' => 5.00,
+            'manual_payment_confirmed' => true,
             'discount' => 0,
         ])->assertUnprocessable();
 
@@ -207,6 +208,73 @@ class CriticalFlowsTest extends TestCase
 
         $this->assertSame('SALE-', substr($response->json('sale.invoice_number'), 0, 5));
         $this->assertSame(2, (int) $product->fresh()->stock_qty);
+    }
+
+    public function test_checkout_requires_manual_confirmation_for_external_payment_methods(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $product = Product::create([
+            'code' => 'PIPA-006',
+            'barcode' => '789000000006',
+            'name' => 'Pipa PIX',
+            'category' => 'raia',
+            'price' => 10.00,
+            'cost_price' => 4.00,
+            'stock_qty' => 3,
+            'min_stock' => 0,
+        ]);
+
+        $this->postJson('/api/pos/checkout', [
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payment_method' => 'pix',
+            'amount_paid' => 10.00,
+            'manual_payment_confirmed' => false,
+        ])->assertUnprocessable();
+
+        $this->assertSame(3, (int) $product->fresh()->stock_qty);
+        $this->assertSame(0, Sale::count());
+    }
+
+    public function test_production_uses_weighted_average_cost_for_existing_stock(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $product = Product::create([
+            'code' => 'PIPA-007',
+            'barcode' => '789000000007',
+            'name' => 'Pipa com estoque anterior',
+            'category' => 'raia',
+            'price' => 10.00,
+            'cost_price' => 2.00,
+            'stock_qty' => 10,
+            'min_stock' => 0,
+        ]);
+
+        $material = Material::create([
+            'code' => 'SEDA-01',
+            'name' => 'Seda especial',
+            'category' => 'seda',
+            'unit' => 'm2',
+            'stock_qty' => 20,
+            'min_stock' => 0,
+            'cost_unit' => 3.00,
+        ]);
+
+        BomItem::create([
+            'product_id' => $product->id,
+            'material_id' => $material->id,
+            'quantity_required' => 2,
+        ]);
+
+        $this->postJson('/api/production-orders', [
+            'product_id' => $product->id,
+            'quantity' => 5,
+        ])->assertCreated();
+
+        $this->assertSame(15, (int) $product->fresh()->stock_qty);
+        $this->assertEquals(3.33, (float) $product->fresh()->cost_price);
+        $this->assertEquals(10.0, (float) $material->fresh()->stock_qty);
     }
 
 }

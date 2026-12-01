@@ -102,8 +102,17 @@ class ProductionOrderController extends Controller
                 $materials->get($materialId)->decrement('stock_qty', $needed);
             }
 
-            $product->increment('stock_qty', $quantity);
-            $product->cost_price = round($totalCost / $quantity, 2);
+            // Custo médio ponderado: o novo lote não deve reprecificar o estoque antigo
+            // pelo custo isolado da última ordem de produção.
+            $existingStock = (int) $product->stock_qty;
+            $existingUnitCost = (float) $product->cost_price;
+            $producedUnitCost = $totalCost / $quantity;
+            $stockAfterProduction = $existingStock + $quantity;
+
+            $product->stock_qty = $stockAfterProduction;
+            $product->cost_price = $stockAfterProduction > 0
+                ? round((($existingStock * $existingUnitCost) + ($quantity * $producedUnitCost)) / $stockAfterProduction, 2)
+                : round($producedUnitCost, 2);
             $product->save();
 
             $order = ProductionOrder::create([

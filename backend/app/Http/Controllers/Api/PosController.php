@@ -29,6 +29,7 @@ class PosController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'payment_method' => ['required', 'in:pix,credit_card,debit_card,cash'],
             'amount_paid' => ['required', 'numeric', 'min:0'],
+            'manual_payment_confirmed' => ['required_if:payment_method,pix,credit_card,debit_card', 'boolean'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_cpf' => ['nullable', 'string', 'max:20'],
@@ -44,6 +45,12 @@ class PosController extends Controller
         $discount = round((float) ($validated['discount'] ?? 0), 2);
         $paymentMethod = $validated['payment_method'];
         $amountPaid = round((float) $validated['amount_paid'], 2);
+
+        if ($paymentMethod !== 'cash' && !filter_var($validated['manual_payment_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            throw ValidationException::withMessages([
+                'manual_payment_confirmed' => ['Confirme a aprovação do pagamento no banco ou terminal externo antes de registrar a venda.'],
+            ]);
+        }
 
         $sale = DB::transaction(function () use ($quantities, $discount, $paymentMethod, $amountPaid, $validated) {
             $products = Product::query()

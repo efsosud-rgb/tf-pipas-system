@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import os
 from typing import Any, Literal, Optional
 
@@ -109,7 +111,9 @@ async def fetch_erp_snapshot(authorization: str) -> dict[str, Any]:
             raise HTTPException(status_code=502, detail=f"Falha do ERP ao consultar {key}.")
         snapshot[key] = response.json()
 
-    snapshot["forecast"] = ml_forecast_engine.forecast_next_months(count=6)
+    current_month = datetime.now(ZoneInfo("America/Sao_Paulo")).month
+    next_month = (current_month % 12) + 1
+    snapshot["forecast"] = ml_forecast_engine.forecast_next_months(start_month=next_month, count=6)
     return snapshot
 
 
@@ -245,7 +249,7 @@ async def execute_mcp_tool(
 
 @app.get("/api/ai/ml/projections")
 async def get_ml_sales_projections(
-    start_month: int = Query(default=11, ge=1, le=12),
+    start_month: Optional[int] = Query(default=None, ge=1, le=12),
     count: int = Query(default=6, ge=1, le=12),
     _user: dict[str, Any] = Depends(require_erp_user),
 ):
@@ -253,7 +257,10 @@ async def get_ml_sales_projections(
         "algorithm": "Ridge Regression",
         "region": "Rio de Janeiro / Zona Oeste & Baixada",
         "data_quality": "Perfil sazonal de referência codificado; não representa treino com histórico transacional da empresa.",
-        "forecast": ml_forecast_engine.forecast_next_months(start_month=start_month, count=count),
+        "forecast": ml_forecast_engine.forecast_next_months(
+            start_month=start_month or ((datetime.now(ZoneInfo("America/Sao_Paulo")).month % 12) + 1),
+            count=count,
+        ),
     }
 
 

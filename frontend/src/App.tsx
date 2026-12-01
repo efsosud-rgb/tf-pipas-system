@@ -19,7 +19,7 @@ import {
   LogOut,
   LockKeyhole
 } from 'lucide-react';
-import { apiFetch, API_BASE_URL, clearApiToken, getApiToken, setApiToken } from './lib/api';
+import { apiFetch, API_BASE_URL, AI_SERVICE_BASE_URL, clearApiToken, getApiToken, setApiToken } from './lib/api';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'pos' | 'factory' | 'financial' | 'ai' | '3d'>('pos');
@@ -55,7 +55,7 @@ export function App() {
       if (cfRes && cfRes.ok) setCashflow(await cfRes.json());
 
       // AI Service FastAPI
-      const mlRes = await fetch('http://127.0.0.1:8001/api/ai/ml/projections', { headers: { 'Authorization': `Bearer ${getApiToken()}` } }).catch(() => null);
+      const mlRes = await fetch(`${AI_SERVICE_BASE_URL}/api/ai/ml/projections`, { headers: { 'Authorization': `Bearer ${getApiToken()}` } }).catch(() => null);
       if (mlRes && mlRes.ok) {
         const mlData = await mlRes.json();
         setForecast(mlData.forecast);

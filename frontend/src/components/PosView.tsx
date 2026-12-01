@@ -29,6 +29,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   const [searchTerm, setSearchTerm] = useState('');
   const [discount, setDiscount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'credit_card' | 'debit_card' | 'cash'>('pix');
+  const [externalPaymentConfirmed, setExternalPaymentConfirmed] = useState(false);
   const [amountPaid, setAmountPaid] = useState<string>('');
   const [customerName, setCustomerName] = useState('Consumidor Balcão RJ');
   const [customerCpf, setCustomerCpf] = useState('');
@@ -140,11 +141,17 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   };
 
   const openCheckout = () => {
+    setExternalPaymentConfirmed(false);
     setAmountPaid(total.toFixed(2));
     setShowCheckoutModal(true);
   };
 
   const handleConfirmCheckout = async () => {
+    if (paymentMethod !== 'cash' && !externalPaymentConfirmed) {
+      setErrorMessage('Confirme primeiro a aprovação do pagamento no banco ou terminal externo.');
+      return;
+    }
+
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -156,6 +163,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
           items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity })),
           payment_method: paymentMethod,
           amount_paid: parseFloat(amountPaid) || total,
+          manual_payment_confirmed: paymentMethod === 'cash' || externalPaymentConfirmed,
           discount: discount,
           customer_name: customerName || 'Consumidor Final',
           customer_cpf: customerCpf || null
@@ -170,6 +178,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
       setReceipt(data.sale);
       setCart([]);
       setDiscount(0);
+      setExternalPaymentConfirmed(false);
       setShowCheckoutModal(false);
       onSaleComplete();
     } catch (err: any) {
@@ -476,7 +485,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('pix')}
+                    onClick={() => { setPaymentMethod('pix'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'pix'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -489,7 +498,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('credit_card')}
+                    onClick={() => { setPaymentMethod('credit_card'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'credit_card'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -502,7 +511,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('debit_card')}
+                    onClick={() => { setPaymentMethod('debit_card'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'debit_card'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -515,7 +524,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('cash')}
+                    onClick={() => { setPaymentMethod('cash'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'cash'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -560,6 +569,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                   </p>
                 </div>
               )}
+
               {(paymentMethod === 'credit_card' || paymentMethod === 'debit_card') && (
                 <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
                   <p className="text-xs font-semibold text-slate-200">Cartão — confirmação externa</p>
@@ -568,6 +578,17 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                     O ERP não está integrado à adquirente.
                   </p>
                 </div>
+              )}
+              {paymentMethod !== 'cash' && (
+                <label className="flex items-start gap-2 rounded-xl border border-amber-800/60 bg-amber-950/20 p-3 text-[11px] text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={externalPaymentConfirmed}
+                    onChange={event => setExternalPaymentConfirmed(event.target.checked)}
+                    className="mt-0.5 accent-amber-500"
+                  />
+                  <span>Confirmo que verifiquei no banco ou terminal externo que o pagamento foi aprovado e recebido.</span>
+                </label>
               )}
 
               {/* Dados do Cliente (opcional) */}
@@ -605,7 +626,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
               </button>
               <button
                 type="button"
-                disabled={isProcessing}
+                disabled={isProcessing || (paymentMethod !== 'cash' && !externalPaymentConfirmed)}
                 onClick={handleConfirmCheckout}
                 className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white rounded-xl text-xs font-bold shadow-lg disabled:opacity-50"
               >

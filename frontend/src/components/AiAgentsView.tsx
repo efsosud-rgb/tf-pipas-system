@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getApiToken } from '../lib/api';
+import { AI_SERVICE_BASE_URL, getApiToken } from '../lib/api';
 import {
   Bot,
   Send,
@@ -47,7 +47,7 @@ export const AiAgentsView: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://127.0.0.1:8001/api/ai/chat', {
+      const response = await fetch(`${AI_SERVICE_BASE_URL}/api/ai/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -115,7 +115,7 @@ export const AiAgentsView: React.FC = () => {
           </span>
           <span className="flex items-center gap-1.5 bg-emerald-950/80 px-3 py-1.5 rounded-xl border border-emerald-800 text-emerald-300">
             <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-            4 ferramentas com dados do ERP
+            4 ferramentas disponíveis
           </span>
         </div>
       </div>

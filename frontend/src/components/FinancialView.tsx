@@ -146,9 +146,9 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             </div>
           </div>
           <h3 className="text-2xl font-bold font-mono text-amber-400 mt-2">
-            {dre ? Number(dre.gross_margin_percent).toFixed(1) : '60.1'}%
+            {dre && dre.cpv_data_complete !== false ? Number(dre.gross_margin_percent).toFixed(1) : '—'}%
           </h3>
-          <p className="text-[11px] text-slate-400 mt-1">Alta lucratividade na fabricação própria</p>
+          <p className="text-[11px] text-slate-400 mt-1">Indicador indisponível enquanto o CPV histórico estiver incompleto</p>
         </div>
 
         <div className="glass-panel p-4 rounded-2xl border-l-4 border-l-blue-500">
@@ -174,7 +174,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
           <h3 className="text-2xl font-bold font-mono text-purple-300 mt-2">
             {forecast[0] ? forecast[0].projected_units.toLocaleString() : '—'} un
           </h3>
-          <p className="text-[11px] text-slate-400 mt-1">Machine Learning com vento & temporada</p>
+          <p className="text-[11px] text-slate-400 mt-1">Perfil sazonal de referência; não treinado nas vendas</p>
         </div>
       </div>
 
@@ -314,8 +314,8 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             <h3 className="font-bold text-base text-white">Fluxo de Caixa (Lançamentos a Pagar e Receber)</h3>
           </div>
           <div className="flex items-center gap-4 text-xs font-mono">
-            <span className="text-emerald-400">A Receber: R$ {cashflow ? Number(cashflow.pending_receivables).toFixed(2) : '8.400,00'}</span>
-            <span className="text-red-400">A Pagar: R$ {cashflow ? Number(cashflow.pending_payables).toFixed(2) : '3.890,00'}</span>
+            <span className="text-emerald-400">A Receber: R$ {cashflow ? Number(cashflow.pending_receivables).toFixed(2) : '—'}</span>
+            <span className="text-red-400">A Pagar: R$ {cashflow ? Number(cashflow.pending_payables).toFixed(2) : '—'}</span>
           </div>
         </div>
 

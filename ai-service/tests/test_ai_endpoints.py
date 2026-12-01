@@ -1,6 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import AsyncMock
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import app.main as main_module
 
@@ -112,3 +114,32 @@ def test_ai_business_endpoints_reject_missing_bearer_token():
     main_module.app.dependency_overrides.clear()
     response = client.get("/api/ai/mcp/tools")
     assert response.status_code == 401
+
+
+def test_default_forecast_starts_in_next_brazilian_calendar_month():
+    response = client.get(
+        "/api/ai/ml/projections",
+        headers={"Authorization": "Bearer test-token"},
+    )
+    assert response.status_code == 200
+    expected_month = (datetime.now(ZoneInfo("America/Sao_Paulo")).month % 12) + 1
+    assert response.json()["forecast"][0]["month_number"] == expected_month
+
+
+def test_production_capacity_uses_bom_material_stock():
+    snapshot = {
+        "products": [{
+            "id": 10,
+            "name": "Pipa Raia",
+            "bom_items": [{
+                "quantity_required": 2,
+                "material": {"name": "Bambu", "stock_qty": 20},
+            }],
+        }],
+    }
+    result = main_module.execute_tool(
+        "simulate_production_capacity",
+        {"product_id": 10},
+        snapshot,
+    )
+    assert result["max_possible_production"] == 10
