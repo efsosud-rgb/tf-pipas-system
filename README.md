@@ -129,4 +129,5 @@ O workflow `.github/workflows/quality.yml` executa testes Laravel, build TypeScr
 - A previsão de demanda padrão inicia no próximo mês do calendário de Brasília; suas variáveis sazonais continuam sendo dados de referência.
 - Vendas anteriores à migration de custo unitário permanecem sem esse dado; a DRE sinaliza quando o CPV do período está incompleto.
 - A movimentação de caixa exibida é o fluxo líquido do mês e não inclui saldo inicial de caixa/bancos.
-- PIX e cartões são registros manuais: confirme o recebimento no banco/terminal externo antes de concluir; não há integração bancária ou adquirente.\n- O projeto deve ser validado em ambiente de teste antes de receber dados reais da empresa.
+- PIX e cartões são registros manuais: confirme o recebimento no banco/terminal externo antes de concluir; não há integração bancária ou adquirente.
+- O projeto deve ser validado em ambiente de teste antes de receber dados reais da empresa.
