@@ -106,6 +106,13 @@ class ProductionOrderController extends Controller
             // pelo custo isolado da última ordem de produção.
             $existingStock = (int) $product->stock_qty;
             $existingUnitCost = (float) $product->cost_price;
+
+            if ($existingStock > 0 && $existingUnitCost <= 0) {
+                throw ValidationException::withMessages([
+                    'product_id' => ['O produto possui estoque anterior sem custo unitário cadastrado. Informe o custo médio atual antes de iniciar outro lote para preservar a precisão do CPV.'],
+                ]);
+            }
+
             $producedUnitCost = $totalCost / $quantity;
             $stockAfterProduction = $existingStock + $quantity;
 

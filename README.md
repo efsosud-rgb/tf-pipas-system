@@ -79,7 +79,7 @@ python -m venv .venv
 # Ative o ambiente virtual antes de continuar
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn app.main:app --host 127.0.0.1 --port 8001
+uvicorn app.main:app --host 127.0.0.1 --port 8001 --env-file .env
 ```
 
 Configure Ollama localmente e disponibilize o modelo informado em `OLLAMA_MODEL` (padrão: `qwen3.5:14b`). O serviço retorna erro explícito quando o Ollama não está disponível; não substitui a resposta do modelo por texto simulado.

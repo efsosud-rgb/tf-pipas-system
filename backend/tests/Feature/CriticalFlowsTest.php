@@ -277,4 +277,45 @@ class CriticalFlowsTest extends TestCase
         $this->assertEquals(10.0, (float) $material->fresh()->stock_qty);
     }
 
+    public function test_production_rejects_existing_stock_without_a_registered_unit_cost(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $product = Product::create([
+            'code' => 'PIPA-008',
+            'barcode' => '789000000008',
+            'name' => 'Pipa sem custo histórico',
+            'category' => 'raia',
+            'price' => 10.00,
+            'cost_price' => 0,
+            'stock_qty' => 5,
+            'min_stock' => 0,
+        ]);
+
+        $material = Material::create([
+            'code' => 'COLA-01',
+            'name' => 'Cola PVA',
+            'category' => 'cola',
+            'unit' => 'ml',
+            'stock_qty' => 50,
+            'min_stock' => 0,
+            'cost_unit' => 1.00,
+        ]);
+
+        BomItem::create([
+            'product_id' => $product->id,
+            'material_id' => $material->id,
+            'quantity_required' => 2,
+        ]);
+
+        $this->postJson('/api/production-orders', [
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ])->assertUnprocessable();
+
+        $this->assertSame(5, (int) $product->fresh()->stock_qty);
+        $this->assertEquals(50.0, (float) $material->fresh()->stock_qty);
+        $this->assertSame(0, ProductionOrder::count());
+    }
+
 }
