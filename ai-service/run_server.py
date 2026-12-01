@@ -1,5 +1,7 @@
-from app.main import app
+import tzdata  # noqa: F401 - provides IANA time zones on Windows
 import uvicorn
+
+from app.main import app
 
 
 if __name__ == "__main__":
