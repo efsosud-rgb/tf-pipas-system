@@ -9,6 +9,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+Artisan::command('tf-pipas:admin-exists', function () {
+    $this->line(User::query()->exists() ? 'exists' : 'missing');
+})->purpose('Verifica se já existe um usuário cadastrado no ERP');
+
 Artisan::command('tf-pipas:create-admin', function () {
     $name = trim((string) $this->ask('Nome do administrador'));
     $email = strtolower(trim((string) $this->ask('E-mail do administrador')));
