@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AI_SERVICE_BASE_URL, getApiToken } from '../lib/api';
 import {
   Bot,
   Send,
@@ -28,18 +29,7 @@ export const AiAgentsView: React.FC = () => {
   const [selectedAgent, setSelectedAgent] = useState<'commercial' | 'stock' | 'finance'>('commercial');
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: '1',
-      sender: 'agent',
-      agentType: 'commercial',
-      agentName: 'Hermes Comercial (Qwen 3.5)',
-      text: 'Olá! Sou o Agente Comercial da TF Pipas System. Posso consultar tendências de vendas, histórico de faturamento e projetar demanda para a temporada com base no vento do RJ. Como posso ajudar hoje?',
-      timestamp: 'Agora',
-      ragSources: [{ domain: 'commercial', text: 'Pipa Raia 40cm TF Carmim é o modelo mais vendido no Rio de Janeiro.' }],
-      mcpTool: 'generate_sales_projection'
-    }
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,9 +47,12 @@ export const AiAgentsView: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://127.0.0.1:8001/api/ai/chat', {
+      const response = await fetch(`${AI_SERVICE_BASE_URL}/api/ai/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(getApiToken() ? { 'Authorization': `Bearer ${getApiToken()}` } : {}),
+        },
         body: JSON.stringify({
           agent_type: selectedAgent,
           message: userMsg.text
@@ -67,6 +60,9 @@ export const AiAgentsView: React.FC = () => {
       });
 
       const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || data.message || 'O serviço de IA retornou um erro.');
+      }
       const agentMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         sender: 'agent',
@@ -85,7 +81,7 @@ export const AiAgentsView: React.FC = () => {
         sender: 'agent',
         agentType: selectedAgent,
         agentName: 'Hermes Copilot (Offline)',
-        text: 'Serviço de IA FastAPI respondendo em modo local. Agente Ollama Qwen 3.5 com ferramentas MCP sincronizadas com a base de dados de pipas.',
+        text: err instanceof Error ? err.message : 'Não foi possível conectar ao serviço de IA. Verifique o FastAPI, o Ollama e a sessão do ERP.',
         timestamp: 'Agora'
       };
       setMessages(prev => [...prev, errorMsg]);
@@ -96,7 +92,7 @@ export const AiAgentsView: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6 w-full">
-      {/* Header com Status do Ollama, MCPs e pgvector */}
+      {/* Header de status do serviço de IA e das ferramentas */}
       <div className="glass-panel p-4 rounded-2xl flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-purple-500">
         <div className="flex items-center gap-3">
           <div className="p-3 bg-purple-500/10 rounded-xl text-purple-400">
@@ -104,22 +100,22 @@ export const AiAgentsView: React.FC = () => {
           </div>
           <div>
             <h2 className="font-bold text-base text-white">Central de IA Hermes Agent & MCPs</h2>
-            <p className="text-xs text-slate-400">Model Context Protocol v1.0 • Ollama (Qwen 3.5 14B) • pgvector RAG</p>
+            <p className="text-xs text-slate-400">MCP JSON-RPC • Ollama local • Recuperação contextual do ERP</p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-700 text-purple-300">
             <Cpu className="w-3.5 h-3.5 text-purple-400" />
-            Ollama Qwen 3.5 (Open Source)
+            Ollama local
           </span>
           <span className="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-700 text-blue-300">
             <Database className="w-3.5 h-3.5 text-blue-400" />
-            pgvector RAG Ativo
+            RAG contextual do ERP
           </span>
           <span className="flex items-center gap-1.5 bg-emerald-950/80 px-3 py-1.5 rounded-xl border border-emerald-800 text-emerald-300">
             <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-            4 MCP Tools Conectadas
+            4 ferramentas disponíveis
           </span>
         </div>
       </div>
@@ -232,11 +228,14 @@ export const AiAgentsView: React.FC = () => {
                 Conversa Ativa: Agente {selectedAgent.toUpperCase()}
               </span>
             </div>
-            <span className="text-[11px] text-slate-400">Contexto RAG pgvector Carregado</span>
+            <span className="text-[11px] text-slate-400">Contexto do ERP consultado sob demanda</span>
           </div>
 
           {/* Lista de Mensagens */}
           <div className="flex-1 overflow-y-auto py-4 space-y-3 pr-2">
+            {messages.length === 0 && (
+              <p className="text-xs text-slate-500 text-center py-8">As consultas usam dados atuais do ERP. Envie uma pergunta para iniciar.</p>
+            )}
             {messages.map(msg => (
               <div
                 key={msg.id}
@@ -260,7 +259,7 @@ export const AiAgentsView: React.FC = () => {
                   {/* Informações de RAG e MCP */}
                   {msg.ragSources && msg.ragSources.length > 0 && (
                     <div className="mt-2.5 pt-2 border-t border-slate-800 text-[10px] text-slate-400">
-                      <span className="text-purple-300 font-semibold">Fonte Vetorial pgvector:</span> {msg.ragSources[0].text}
+                      <span className="text-purple-300 font-semibold">Fonte recuperada do ERP:</span> {msg.ragSources[0].text}
                     </div>
                   )}
 
@@ -277,7 +276,7 @@ export const AiAgentsView: React.FC = () => {
             {isLoading && (
               <div className="flex items-center gap-2 text-xs text-purple-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800 w-fit">
                 <RefreshCw className="w-4 h-4 animate-spin text-purple-400" />
-                <span>Ollama Qwen 3.5 processando embedding e executando MCP...</span>
+                <span>Consultando dados do ERP e solicitando resposta ao Ollama...</span>
               </div>
             )}
           </div>

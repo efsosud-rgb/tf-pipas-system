@@ -53,18 +53,19 @@ export interface SaleReceipt {
   change_amount: number;
   customer_name?: string;
   customer_cpf?: string;
-  nfce_key: string;
-  nfce_protocol: string;
-  nfce_series: string;
-  nfce_number: number;
-  nfce_status: string;
-  nfce_qrcode_url: string;
+  nfce_key?: string | null;
+  nfce_protocol?: string | null;
+  nfce_series?: string | null;
+  nfce_number?: number | null;
+  nfce_status?: string | null;
+  nfce_qrcode_url?: string | null;
   created_at: string;
   items: {
     id: number;
     product_id: number;
     quantity: number;
     unit_price: number;
+    unit_cost?: number | null;
     subtotal: number;
     product: Product;
   }[];
@@ -84,6 +85,8 @@ export interface DREData {
   ebitda: number;
   depreciation: number;
   net_profit: number;
+  cpv_data_complete?: boolean;
+  cpv_note?: string;
 }
 
 export interface CashFlowData {
@@ -93,6 +96,7 @@ export interface CashFlowData {
   total_outflow_paid: number;
   pending_receivables: number;
   pending_payables: number;
+  balance_basis?: string;
   transactions: {
     id: number;
     description: string;

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MaterialItem, Product, ProductionOrder } from '../types';
+import { apiFetch } from '../lib/api';
 import {
   Factory,
   Layers,
@@ -91,7 +92,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
     setSuccessMessage('');
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/production-orders', {
+      const response = await apiFetch('/production-orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

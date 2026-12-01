@@ -15,8 +15,11 @@ import {
   Compass,
   ShieldCheck,
   Activity,
-  Box
+  Box,
+  LogOut,
+  LockKeyhole
 } from 'lucide-react';
+import { apiFetch, API_BASE_URL, AI_SERVICE_BASE_URL, clearApiToken, getApiToken, setApiToken } from './lib/api';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'pos' | 'factory' | 'financial' | 'ai' | '3d'>('pos');
@@ -27,16 +30,22 @@ export function App() {
   const [cashflow, setCashflow] = useState<CashFlowData | null>(null);
   const [forecast, setForecast] = useState<MLForecastMonth[]>([]);
   const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
 
   const fetchData = async () => {
     try {
       // Backend Laravel
       const [prodRes, matRes, ordRes, dreRes, cfRes] = await Promise.all([
-        fetch('http://127.0.0.1:8000/api/products').catch(() => null),
-        fetch('http://127.0.0.1:8000/api/materials').catch(() => null),
-        fetch('http://127.0.0.1:8000/api/production-orders').catch(() => null),
-        fetch('http://127.0.0.1:8000/api/financial/dre').catch(() => null),
-        fetch('http://127.0.0.1:8000/api/financial/cashflow').catch(() => null),
+        apiFetch('/products').catch(() => null),
+        apiFetch('/materials').catch(() => null),
+        apiFetch('/production-orders').catch(() => null),
+        apiFetch('/financial/dre').catch(() => null),
+        apiFetch('/financial/cashflow').catch(() => null),
       ]);
 
       if (prodRes && prodRes.ok) setProducts(await prodRes.json());
@@ -46,7 +55,7 @@ export function App() {
       if (cfRes && cfRes.ok) setCashflow(await cfRes.json());
 
       // AI Service FastAPI
-      const mlRes = await fetch('http://127.0.0.1:8001/api/ai/ml/projections').catch(() => null);
+      const mlRes = await fetch(`${AI_SERVICE_BASE_URL}/api/ai/ml/projections`, { headers: { 'Authorization': `Bearer ${getApiToken()}` } }).catch(() => null);
       if (mlRes && mlRes.ok) {
         const mlData = await mlRes.json();
         setForecast(mlData.forecast);
@@ -59,8 +68,127 @@ export function App() {
   };
 
   useEffect(() => {
-    fetchData();
+    const handleUnauthorized = () => {
+      clearApiToken();
+      setIsAuthenticated(false);
+      setAuthReady(true);
+    };
+
+    window.addEventListener('tf-pipas:unauthorized', handleUnauthorized);
+    const token = getApiToken();
+
+    if (!token) {
+      setAuthReady(true);
+      return () => window.removeEventListener('tf-pipas:unauthorized', handleUnauthorized);
+    }
+
+    apiFetch('/auth/me')
+      .then(response => {
+        if (response.ok) {
+          setIsAuthenticated(true);
+        } else {
+          handleUnauthorized();
+        }
+      })
+      .catch(handleUnauthorized)
+      .finally(() => setAuthReady(true));
+
+    return () => window.removeEventListener('tf-pipas:unauthorized', handleUnauthorized);
   }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      setLoading(true);
+      fetchData();
+    }
+  }, [isAuthenticated]);
+
+  const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setLoginLoading(true);
+    setLoginError('');
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.token) {
+        throw new Error(data.message || data.errors?.email?.[0] || 'Não foi possível autenticar.');
+      }
+
+      setApiToken(data.token);
+      setLoginPassword('');
+      setIsAuthenticated(true);
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : 'Falha de comunicação com o servidor.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } catch {
+      // O token local será removido mesmo se o servidor estiver indisponível.
+    } finally {
+      clearApiToken();
+      setIsAuthenticated(false);
+      setProducts([]);
+      setMaterials([]);
+      setOrders([]);
+      setDre(null);
+      setCashflow(null);
+      setForecast([]);
+    }
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center">
+        <div className="text-sm text-slate-400">Validando sessão...</div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center p-4">
+        <form onSubmit={handleLogin} className="w-full max-w-md bg-slate-900/90 border border-slate-700 rounded-3xl p-8 shadow-2xl space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-red-600/15 flex items-center justify-center text-red-400">
+              <LockKeyhole className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-extrabold">TF PIPAS SYSTEM</h1>
+              <p className="text-xs text-slate-400">Acesso restrito ao ERP</p>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-300 mb-1" htmlFor="login-email">E-mail</label>
+            <input id="login-email" type="email" autoComplete="username" required value={loginEmail}
+              onChange={event => setLoginEmail(event.target.value)}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-red-500" />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-300 mb-1" htmlFor="login-password">Senha</label>
+            <input id="login-password" type="password" autoComplete="current-password" required value={loginPassword}
+              onChange={event => setLoginPassword(event.target.value)}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-red-500" />
+          </div>
+          {loginError && <p role="alert" className="rounded-xl border border-red-700 bg-red-950/50 p-3 text-xs text-red-200">{loginError}</p>}
+          <button type="submit" disabled={loginLoading}
+            className="w-full rounded-xl bg-gradient-to-r from-red-600 to-amber-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+            {loginLoading ? 'Autenticando...' : 'Entrar no sistema'}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100 flex flex-col selection:bg-red-500 selection:text-white">
@@ -97,11 +225,11 @@ export function App() {
             <div className="hidden sm:flex items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/80">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="text-slate-300 font-mono text-[11px]">SEFAZ-RJ: ONLINE</span>
+                <span className="text-slate-300 font-mono text-[11px]">ERP: AUTENTICADO</span>
               </div>
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-950/60 border border-purple-800/80 text-purple-300">
                 <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                <span className="font-mono text-[11px]">QWEN 3.5 ACTIVE</span>
+                <span className="font-mono text-[11px]">IA: SOB DEMANDA</span>
               </div>
             </div>
           </div>
@@ -230,8 +358,11 @@ export function App() {
       </main>
 
       {/* Footer Profissional */}
-      <footer className="border-t border-slate-800 bg-slate-950/80 py-4 text-center text-xs text-slate-500">
-        <p>TF Pipas System ERP &copy; {new Date().getFullYear()} • Monorepo Laravel + React PWA + FastAPI AI • Rio de Janeiro, Brasil</p>
+      <footer className="border-t border-slate-800 bg-slate-950/80 py-4 text-center text-xs text-slate-500 flex items-center justify-center gap-4">
+        <p>TF Pipas System ERP &copy; {new Date().getFullYear()} • Laravel + React + FastAPI • Rio de Janeiro, Brasil</p>
+        <button onClick={handleLogout} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800">
+          <LogOut className="w-3.5 h-3.5" /> Sair
+        </button>
       </footer>
     </div>
   );

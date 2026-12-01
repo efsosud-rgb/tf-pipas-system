@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Product, CartItem, SaleReceipt } from '../types';
 import { NfceThermalReceipt } from './NfceThermalReceipt';
+import { apiFetch } from '../lib/api';
 import {
   Barcode,
   ShoppingCart,
@@ -28,6 +29,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   const [searchTerm, setSearchTerm] = useState('');
   const [discount, setDiscount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'credit_card' | 'debit_card' | 'cash'>('pix');
+  const [externalPaymentConfirmed, setExternalPaymentConfirmed] = useState(false);
   const [amountPaid, setAmountPaid] = useState<string>('');
   const [customerName, setCustomerName] = useState('Consumidor Balcão RJ');
   const [customerCpf, setCustomerCpf] = useState('');
@@ -139,22 +141,29 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
   };
 
   const openCheckout = () => {
+    setExternalPaymentConfirmed(false);
     setAmountPaid(total.toFixed(2));
     setShowCheckoutModal(true);
   };
 
   const handleConfirmCheckout = async () => {
+    if (paymentMethod !== 'cash' && !externalPaymentConfirmed) {
+      setErrorMessage('Confirme primeiro a aprovação do pagamento no banco ou terminal externo.');
+      return;
+    }
+
     setIsProcessing(true);
     setErrorMessage('');
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/pos/checkout', {
+      const response = await apiFetch('/pos/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity })),
           payment_method: paymentMethod,
           amount_paid: parseFloat(amountPaid) || total,
+          manual_payment_confirmed: paymentMethod === 'cash' || externalPaymentConfirmed,
           discount: discount,
           customer_name: customerName || 'Consumidor Final',
           customer_cpf: customerCpf || null
@@ -169,6 +178,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
       setReceipt(data.sale);
       setCart([]);
       setDiscount(0);
+      setExternalPaymentConfirmed(false);
       setShowCheckoutModal(false);
       onSaleComplete();
     } catch (err: any) {
@@ -218,7 +228,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
             <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700">F4 Cancelar</span>
             <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700">F8 Desconto</span>
             <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700">F9 Scanner</span>
-            <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700 text-amber-300 font-semibold">F12 Emitir NFC-e</span>
+            <span className="bg-slate-800/80 px-2 py-1 rounded border border-slate-700 text-amber-300 font-semibold">F12 Finalizar venda</span>
           </div>
         </div>
 
@@ -395,7 +405,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
               className="w-full bg-gradient-to-r from-red-600 via-amber-600 to-yellow-500 hover:from-red-500 hover:to-yellow-400 text-white font-bold py-3.5 rounded-xl shadow-lg disabled:opacity-40 transition-all flex items-center justify-center gap-2 mt-2 text-sm"
             >
               <ReceiptText className="w-5 h-5" />
-              Finalizar Venda & NFC-e (F2 / F12)
+              Finalizar Venda (F2 / F12)
             </button>
           </div>
         </div>
@@ -452,14 +462,14 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
         </div>
       )}
 
-      {/* Modal de Checkout / Formas de Pagamento / Emissão NFC-e */}
+      {/* Modal de Checkout e Formas de Pagamento */}
       {showCheckoutModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col">
             <div className="p-5 border-b border-slate-700 bg-slate-800/80 flex justify-between items-center">
               <div>
                 <h3 className="font-bold text-lg text-white">Fechamento de Caixa - TF Pipas</h3>
-                <p className="text-xs text-slate-400">SEFAZ-RJ NFC-e Modelo 65 - Emissão Homologada</p>
+                <p className="text-xs text-slate-400">Registro comercial de venda — comprovante não fiscal</p>
               </div>
               <span className="text-2xl font-mono font-bold text-amber-400">
                 R$ {total.toFixed(2)}
@@ -475,7 +485,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('pix')}
+                    onClick={() => { setPaymentMethod('pix'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'pix'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -488,7 +498,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('credit_card')}
+                    onClick={() => { setPaymentMethod('credit_card'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'credit_card'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -501,7 +511,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('debit_card')}
+                    onClick={() => { setPaymentMethod('debit_card'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'debit_card'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -514,7 +524,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('cash')}
+                    onClick={() => { setPaymentMethod('cash'); setExternalPaymentConfirmed(false); }}
                     className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'cash'
                         ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-md shadow-amber-500/10'
@@ -551,23 +561,37 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
 
               {/* PIX Dinâmico TF Pipas */}
               {paymentMethod === 'pix' && (
-                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-center gap-4">
-                  <div className="bg-white p-2 rounded-lg">
-                    <QrCode className="w-24 h-24 text-slate-900" />
-                  </div>
-                  <div className="flex-1 text-center sm:text-left">
-                    <span className="inline-block bg-emerald-950 text-emerald-400 text-[10px] px-2 py-0.5 rounded font-mono mb-1">
-                      PIX DINÂMICO BANCO CENTRAL
-                    </span>
-                    <h5 className="font-semibold text-xs text-white">Chave TF Pipas PJ: 42.189.032/0001-85</h5>
-                    <p className="text-[11px] text-slate-400 mt-1 font-mono break-all bg-slate-900 p-1.5 rounded">
-                      00020126580014br.gov.bcb.pix013642189032000185520400005303986540{total.toFixed(2)}
-                    </p>
-                  </div>
+                <div className="bg-amber-950/30 p-4 rounded-xl border border-amber-800/60">
+                  <p className="text-xs font-semibold text-amber-200">PIX — confirmação manual</p>
+                  <p className="text-[11px] text-slate-300 mt-1">
+                    Confirme o crédito diretamente no aplicativo ou extrato bancário antes de concluir a venda.
+                    Este sistema não gera cobrança PIX nem consulta o banco.
+                  </p>
                 </div>
               )}
 
-              {/* Dados do Consumidor (Opcional para NFC-e) */}
+              {(paymentMethod === 'credit_card' || paymentMethod === 'debit_card') && (
+                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                  <p className="text-xs font-semibold text-slate-200">Cartão — confirmação externa</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Processe no terminal de pagamento da empresa e confirme a aprovação antes de registrar a venda.
+                    O ERP não está integrado à adquirente.
+                  </p>
+                </div>
+              )}
+              {paymentMethod !== 'cash' && (
+                <label className="flex items-start gap-2 rounded-xl border border-amber-800/60 bg-amber-950/20 p-3 text-[11px] text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={externalPaymentConfirmed}
+                    onChange={event => setExternalPaymentConfirmed(event.target.checked)}
+                    className="mt-0.5 accent-amber-500"
+                  />
+                  <span>Confirmo que verifiquei no banco ou terminal externo que o pagamento foi aprovado e recebido.</span>
+                </label>
+              )}
+
+              {/* Dados do Cliente (opcional) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
                   <label className="text-xs text-slate-400 block mb-1">Nome no Cupom:</label>
@@ -580,7 +604,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-slate-400 block mb-1">CPF na Nota (RJ):</label>
+                  <label className="text-xs text-slate-400 block mb-1">CPF do Cliente (opcional):</label>
                   <input
                     type="text"
                     value={customerCpf}
@@ -602,16 +626,16 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
               </button>
               <button
                 type="button"
-                disabled={isProcessing}
+                disabled={isProcessing || (paymentMethod !== 'cash' && !externalPaymentConfirmed)}
                 onClick={handleConfirmCheckout}
                 className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white rounded-xl text-xs font-bold shadow-lg disabled:opacity-50"
               >
                 {isProcessing ? (
-                  <span>Emitindo SEFAZ-RJ...</span>
+                  <span>Registrando venda...</span>
                 ) : (
                   <>
                     <Check className="w-4 h-4" />
-                    Autorizar NFC-e & Concluir (F12)
+                    Registrar Venda (F12)
                   </>
                 )}
               </button>
@@ -620,7 +644,7 @@ export const PosView: React.FC<PosViewProps> = ({ products, onSaleComplete }) =>
         </div>
       )}
 
-      {/* Visualizador do Cupom Fiscal NFC-e SEFAZ-RJ */}
+      {/* Comprovante comercial não fiscal */}
       {receipt && (
         <NfceThermalReceipt
           receipt={receipt}

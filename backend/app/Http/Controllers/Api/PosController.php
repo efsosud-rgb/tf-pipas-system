@@ -3,17 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Sale;
-use App\Models\SaleItem;
 use App\Models\Product;
+use App\Models\Sale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PosController extends Controller
 {
     public function index()
     {
-        return response()->json(Sale::with('items.product')->orderBy('id', 'desc')->take(20)->get());
+        return response()->json(Sale::with('items.product')->orderByDesc('id')->take(20)->get());
     }
 
     public function show(Sale $sale)
@@ -24,72 +24,89 @@ class PosController extends Controller
     public function checkout(Request $request)
     {
         $validated = $request->validate([
-            'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
-            'items.*.quantity' => 'required|integer|min:1',
-            'payment_method' => 'required|in:pix,credit_card,debit_card,cash',
-            'amount_paid' => 'required|numeric|min:0',
-            'discount' => 'nullable|numeric|min:0',
-            'customer_name' => 'nullable|string',
-            'customer_cpf' => 'nullable|string',
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'payment_method' => ['required', 'in:pix,credit_card,debit_card,cash'],
+            'amount_paid' => ['required', 'numeric', 'min:0'],
+            'manual_payment_confirmed' => ['required_if:payment_method,pix,credit_card,debit_card', 'boolean'],
+            'discount' => ['nullable', 'numeric', 'min:0'],
+            'customer_name' => ['nullable', 'string', 'max:255'],
+            'customer_cpf' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $itemsInput = $validated['items'];
-        $discount = $validated['discount'] ?? 0;
-        $paymentMethod = $validated['payment_method'];
-        $amountPaid = (float)$validated['amount_paid'];
+        $quantities = [];
+        foreach ($validated['items'] as $item) {
+            $productId = (int) $item['product_id'];
+            $quantities[$productId] = ($quantities[$productId] ?? 0) + (int) $item['quantity'];
+        }
+        ksort($quantities);
 
-        // Verificar estoque dos itens
-        foreach ($itemsInput as $item) {
-            $prod = Product::findOrFail($item['product_id']);
-            if ($prod->stock_qty < $item['quantity']) {
-                return response()->json([
-                    'error' => "Estoque insuficiente para o produto '{$prod->name}'. Disponível: {$prod->stock_qty}"
-                ], 422);
-            }
+        $discount = round((float) ($validated['discount'] ?? 0), 2);
+        $paymentMethod = $validated['payment_method'];
+        $amountPaid = round((float) $validated['amount_paid'], 2);
+
+        if ($paymentMethod !== 'cash' && !filter_var($validated['manual_payment_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            throw ValidationException::withMessages([
+                'manual_payment_confirmed' => ['Confirme a aprovação do pagamento no banco ou terminal externo antes de registrar a venda.'],
+            ]);
         }
 
-        $sale = DB::transaction(function () use ($itemsInput, $discount, $paymentMethod, $amountPaid, $validated) {
-            $subtotal = 0;
+        $sale = DB::transaction(function () use ($quantities, $discount, $paymentMethod, $amountPaid, $validated) {
+            $products = Product::query()
+                ->whereIn('id', array_keys($quantities))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            if ($products->count() !== count($quantities)) {
+                throw ValidationException::withMessages(['items' => ['Um ou mais produtos não existem mais.']]);
+            }
+
+            $subtotal = 0.0;
+            foreach ($quantities as $productId => $quantity) {
+                $product = $products->get($productId);
+                if ((int) $product->stock_qty < $quantity) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Estoque insuficiente para {$product->name}. Disponível: {$product->stock_qty}; solicitado: {$quantity}."],
+                    ]);
+                }
+                $subtotal += (float) $product->price * $quantity;
+            }
+
+            $subtotal = round($subtotal, 2);
+            if ($discount > $subtotal) {
+                throw ValidationException::withMessages(['discount' => ['O desconto não pode superar o subtotal.']]);
+            }
+
+            $total = round($subtotal - $discount, 2);
+            if ($amountPaid < $total) {
+                throw ValidationException::withMessages(['amount_paid' => ['O valor recebido é inferior ao total da venda.']]);
+            }
+
             $itemsData = [];
+            foreach ($quantities as $productId => $quantity) {
+                $product = $products->get($productId);
+                $unitPrice = round((float) $product->price, 2);
+                $unitCostValue = (float) $product->cost_price;
+                $unitCost = $unitCostValue > 0 ? round($unitCostValue, 2) : null;
 
-            foreach ($itemsInput as $item) {
-                $product = Product::lockForUpdate()->findOrFail($item['product_id']);
-                $itemSubtotal = $product->price * $item['quantity'];
-                $subtotal += $itemSubtotal;
-
-                // Baixa automática no estoque do produto acabado
-                $product->decrement('stock_qty', $item['quantity']);
+                $product->decrement('stock_qty', $quantity);
 
                 $itemsData[] = [
                     'product_id' => $product->id,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $product->price,
-                    'subtotal' => $itemSubtotal,
+                    'quantity' => $quantity,
+                    'unit_price' => $unitPrice,
+                    'unit_cost' => $unitCost,
+                    'subtotal' => round($unitPrice * $quantity, 2),
                 ];
             }
 
-            $total = max(0, $subtotal - $discount);
-            $changeAmount = ($paymentMethod === 'cash' && $amountPaid > $total) ? round($amountPaid - $total, 2) : 0;
+            $changeAmount = $paymentMethod === 'cash' ? round($amountPaid - $total, 2) : 0;
 
-            // Simulação de Emissão de NFC-e autorizada pela SEFAZ-RJ
-            // Formato padrão da chave de 44 dígitos da NFC-e RJ: 33 (RJ) + AA MM + CNPJ (14) + mod (65) + serie (001) + nNF (9) + tipo (1) + codAleatorio (8) + DV (1)
-            $ufRJ = '33';
-            $aamm = date('ym');
-            $cnpjTF = '42189032000185';
-            $modelo = '65'; // 65 = NFC-e
-            $serie = '001';
-            $numNfce = rand(100000, 999999);
-            $numNfcePadded = str_pad($numNfce, 9, '0', STR_PAD_LEFT);
-            $tipoEmissao = '1'; // Normal
-            $codigoAleatorio = rand(10000000, 99999999);
-            $rawKey = "{$ufRJ}{$aamm}{$cnpjTF}{$modelo}{$serie}{$numNfcePadded}{$tipoEmissao}{$codigoAleatorio}";
-            $dv = rand(0, 9);
-            $nfceKey = $rawKey . $dv;
-            $protocolo = '333' . date('ymd') . rand(10000000, 99999999);
-            $qrCodeUrl = "https://www.fazenda.rj.gov.br/nfce/qrcode?p={$nfceKey}|2|1|1|" . sha1($nfceKey . '1');
-
-            $invoiceNumber = 'NFCe-RJ-' . $serie . '-' . $numNfce;
+            // Registro comercial da venda; nenhum documento fiscal é gerado neste fluxo.
+            $invoiceNumber = 'SALE-' . now()->format('YmdHis') . '-' . strtoupper(bin2hex(random_bytes(3)));
 
             $newSale = Sale::create([
                 'invoice_number' => $invoiceNumber,
@@ -101,26 +118,24 @@ class PosController extends Controller
                 'change_amount' => $changeAmount,
                 'customer_name' => $validated['customer_name'] ?? 'Consumidor Final',
                 'customer_cpf' => $validated['customer_cpf'] ?? null,
-                'nfce_key' => $nfceKey,
-                'nfce_protocol' => $protocolo,
-                'nfce_series' => $serie,
-                'nfce_number' => $numNfce,
-                'nfce_status' => 'AUTORIZADA - SEFAZ-RJ',
-                'nfce_qrcode_url' => $qrCodeUrl,
+                'nfce_key' => null,
+                'nfce_protocol' => null,
+                'nfce_number' => null,
+                'nfce_status' => 'NAO_EMITIDA',
+                'nfce_qrcode_url' => null,
             ]);
 
             foreach ($itemsData as $item) {
-                $item['sale_id'] = $newSale->id;
-                SaleItem::create($item);
+                $newSale->items()->create($item);
             }
 
             return $newSale;
-        });
+        }, 3);
 
         return response()->json([
             'success' => true,
-            'message' => 'Venda finalizada com sucesso e NFC-e SEFAZ-RJ autorizada!',
-            'sale' => $sale->load('items.product')
+            'message' => 'Venda finalizada com sucesso.',
+            'sale' => $sale->load('items.product'),
         ], 201);
     }
 }
