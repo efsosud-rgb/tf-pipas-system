@@ -10,6 +10,15 @@ on:
       - "backend/**"
       - "frontend/**"
       - "ai-service/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "installer/**"
+      - "backend/**"
+      - "frontend/**"
+      - "ai-service/**"
   workflow_dispatch:
 
 permissions:
@@ -86,6 +95,17 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path (Join-Path $stage "backend\public\app") | Out-Null
           Copy-Item "frontend\dist\*" (Join-Path $stage "backend\public\app") -Recurse -Force
+          Copy-Item "installer\router.php" (Join-Path $stage "backend\public\router.php") -Force
+
+          foreach ($relative in @(
+            "bootstrap\cache",
+            "storage\framework\cache\data",
+            "storage\framework\sessions",
+            "storage\framework\views",
+            "storage\logs"
+          )) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $stage "backend\$relative") | Out-Null
+          }
 
           New-Item -ItemType Directory -Force -Path (Join-Path $stage "ai-service") | Out-Null
           Copy-Item "ai-service\dist\TF-Pipas-AI\*" (Join-Path $stage "ai-service") -Recurse -Force
