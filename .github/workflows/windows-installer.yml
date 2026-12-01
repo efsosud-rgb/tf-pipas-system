@@ -239,9 +239,17 @@ jobs:
               throw "Packaged Laravel API did not become healthy."
             }
 
-            $root = Invoke-WebRequest -Uri "http://127.0.0.1:8010/" -MaximumRedirection 0 -SkipHttpErrorCheck
-            if ($root.StatusCode -ne 302 -or $root.Headers.Location -ne "/app/") {
-              throw "Packaged root route did not redirect to /app/."
+            $handler = [System.Net.Http.HttpClientHandler]::new()
+            $handler.AllowAutoRedirect = $false
+            $client = [System.Net.Http.HttpClient]::new($handler)
+            try {
+              $rootResponse = $client.GetAsync("http://127.0.0.1:8010/").GetAwaiter().GetResult()
+              if ([int]$rootResponse.StatusCode -ne 302 -or $rootResponse.Headers.Location.OriginalString -ne "/app/") {
+                throw "Packaged root route did not redirect to /app/."
+              }
+            } finally {
+              $client.Dispose()
+              $handler.Dispose()
             }
 
             $frontend = Invoke-WebRequest -Uri "http://127.0.0.1:8010/app/" -TimeoutSec 10
