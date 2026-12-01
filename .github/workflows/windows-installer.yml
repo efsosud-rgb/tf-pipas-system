@@ -196,7 +196,7 @@ jobs:
 
           $stdout = Join-Path $env:RUNNER_TEMP "tf-pipas-backend-out.log"
           $stderr = Join-Path $env:RUNNER_TEMP "tf-pipas-backend-err.log"
-          $serverArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8010 -t public router.php'
+          $serverArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8010 -t public public/router.php'
           $server = Start-Process -FilePath $phpExe -ArgumentList $serverArgs -WorkingDirectory $backendDir -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             $ready = $false
