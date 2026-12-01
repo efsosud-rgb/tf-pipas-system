@@ -49,6 +49,18 @@ function Test-AiHealth {
     }
 }
 
+function Start-AiService {
+    if (-not (Test-Path $aiExe) -or (Test-AiHealth)) { return }
+
+    $env:ERP_API_BASE_URL = 'http://127.0.0.1:8000/api'
+    $env:OLLAMA_BASE_URL = 'http://127.0.0.1:11434'
+    $env:OLLAMA_MODEL = 'qwen3.5:14b'
+    $env:FRONTEND_ORIGINS = 'http://127.0.0.1:8000'
+
+    $aiProcess = Start-Process -FilePath $aiExe -WorkingDirectory $aiDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'ai-out.log') -RedirectStandardError (Join-Path $logDir 'ai-error.log') -PassThru
+    Set-Content -Path (Join-Path $runDir 'ai.pid') -Value $aiProcess.Id -Encoding ASCII
+}
+
 if (-not (Test-Path $phpExe)) {
     Stop-WithError 'O runtime PHP não foi encontrado. Reinstale o TF Pipas.'
 }
@@ -58,7 +70,7 @@ if (-not (Test-Path $backendDir)) {
 
 # Extensões PHP locais: o computador da loja não precisa ter PHP instalado.
 $phpExtDir = (Join-Path $phpDir 'ext').Replace('\', '/')
-@"
+$phpIniContent = @"
 extension_dir="$phpExtDir"
 extension=pdo_sqlite
 extension=sqlite3
@@ -78,11 +90,12 @@ upload_max_filesize=20M
 post_max_size=20M
 display_errors=Off
 log_errors=On
-"@ | Set-Content -Path $phpIni -Encoding ASCII
+"@
+[System.IO.File]::WriteAllText($phpIni, $phpIniContent, (New-Object System.Text.UTF8Encoding($false)))
 
 $dbPathForEnv = $dbFile.Replace('\', '/')
 if (-not (Test-Path $envFile)) {
-    @"
+    $envContent = @"
 APP_NAME="TF Pipas System"
 APP_ENV=production
 APP_KEY=
@@ -110,38 +123,63 @@ QUEUE_CONNECTION=database
 BROADCAST_CONNECTION=log
 FILESYSTEM_DISK=local
 MAIL_MAILER=log
-"@ | Set-Content -Path $envFile -Encoding UTF8
+"@
+    [System.IO.File]::WriteAllText($envFile, $envContent, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-# Não execute migrations enquanto outra instância do ERP estiver aberta.
+# Se a API já está no ar, somente garante o serviço de IA e abre a interface.
 if (Test-BackendHealth) {
-    if (-not $NoBrowser) {
-        Start-Process 'http://127.0.0.1:8000/'
-    }
+    Start-AiService
+    if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:8000/' }
     exit 0
 }
 
 $databaseExists = (Test-Path $dbFile) -and ((Get-Item $dbFile).Length -gt 0)
+$backupFile = $null
 if ($databaseExists) {
     $backupName = 'database-before-migration-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.sqlite'
-    Copy-Item -LiteralPath $dbFile -Destination (Join-Path $backupDir $backupName) -Force
+    $backupFile = Join-Path $backupDir $backupName
+    Copy-Item -LiteralPath $dbFile -Destination $backupFile -Force
+    foreach ($suffix in @('-wal', '-shm')) {
+        $sidecar = $dbFile + $suffix
+        if (Test-Path $sidecar) {
+            Copy-Item -LiteralPath $sidecar -Destination ($backupFile + $suffix) -Force
+        }
+    }
     Get-ChildItem -LiteralPath $backupDir -Filter 'database-before-migration-*.sqlite' |
         Sort-Object LastWriteTime -Descending |
         Select-Object -Skip 10 |
-        Remove-Item -Force
+        ForEach-Object {
+            Remove-Item -LiteralPath $_.FullName -Force
+            Remove-Item -LiteralPath ($_.FullName + '-wal') -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath ($_.FullName + '-shm') -Force -ErrorAction SilentlyContinue
+        }
 } else {
     New-Item -ItemType File -Force -Path $dbFile | Out-Null
-    & $phpExe -c $phpIni artisan key:generate --force --no-interaction
-    if ($LASTEXITCODE -ne 0) {
-        Stop-WithError 'Não foi possível gerar a chave de segurança da aplicação.'
-    }
 }
 
 Push-Location $backendDir
 try {
+    if (-not $databaseExists) {
+        & $phpExe -c $phpIni artisan key:generate --force --no-interaction
+        if ($LASTEXITCODE -ne 0) {
+            Stop-WithError 'Não foi possível gerar a chave de segurança da aplicação.'
+        }
+    }
+
     & $phpExe -c $phpIni artisan migrate --force --no-interaction
     if ($LASTEXITCODE -ne 0) {
-        Stop-WithError 'As migrations do banco não foram concluídas. O backup anterior foi preservado.'
+        if ($backupFile -and (Test-Path $backupFile)) {
+            Copy-Item -LiteralPath $backupFile -Destination $dbFile -Force
+            foreach ($suffix in @('-wal', '-shm')) {
+                if (Test-Path ($backupFile + $suffix)) {
+                    Copy-Item -LiteralPath ($backupFile + $suffix) -Destination ($dbFile + $suffix) -Force
+                } else {
+                    Remove-Item -LiteralPath ($dbFile + $suffix) -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
+        Stop-WithError 'As migrations do banco falharam. O banco foi restaurado do backup anterior.'
     }
 
     if (-not $databaseExists) {
@@ -158,18 +196,11 @@ try {
 }
 
 # O serviço atende somente o próprio PC (127.0.0.1), sem exposição à rede da loja.
-$backendProcess = Start-Process -FilePath $phpExe -ArgumentList @('-c', $phpIni, '-S', '127.0.0.1:8000', '-t', 'public') -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'backend-out.log') -RedirectStandardError (Join-Path $logDir 'backend-error.log') -PassThru
+$backendArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8000 -t public'
+$backendProcess = Start-Process -FilePath $phpExe -ArgumentList $backendArgs -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'backend-out.log') -RedirectStandardError (Join-Path $logDir 'backend-error.log') -PassThru
 Set-Content -Path (Join-Path $runDir 'backend.pid') -Value $backendProcess.Id -Encoding ASCII
 
-$env:ERP_API_BASE_URL = 'http://127.0.0.1:8000/api'
-$env:OLLAMA_BASE_URL = 'http://127.0.0.1:11434'
-$env:OLLAMA_MODEL = 'qwen3.5:14b'
-$env:FRONTEND_ORIGINS = 'http://127.0.0.1:8000'
-
-if ((Test-Path $aiExe) -and -not (Test-AiHealth)) {
-    $aiProcess = Start-Process -FilePath $aiExe -WorkingDirectory $aiDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'ai-out.log') -RedirectStandardError (Join-Path $logDir 'ai-error.log') -PassThru
-    Set-Content -Path (Join-Path $runDir 'ai.pid') -Value $aiProcess.Id -Encoding ASCII
-}
+Start-AiService
 
 $backendReady = $false
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
