@@ -192,35 +192,7 @@ try {
         Stop-WithError 'Não foi possível verificar o usuário administrador no banco de dados.'
     }
 
-    if ($adminStatus -notmatch '(?m)^exists
-} finally {
-    Pop-Location
-}
-
-# O router do PHP embutido encaminha APIs ao Laravel e entrega arquivos estáticos diretamente.
-$backendArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8000 -t public public/router.php'
-$backendProcess = Start-Process -FilePath $phpExe -ArgumentList $backendArgs -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'backend-out.log') -RedirectStandardError (Join-Path $logDir 'backend-error.log') -PassThru
-Set-Content -Path (Join-Path $runDir 'backend.pid') -Value $backendProcess.Id -Encoding ASCII
-
-Start-AiService
-
-$backendReady = $false
-for ($attempt = 0; $attempt -lt 30; $attempt++) {
-    if (Test-BackendHealth) {
-        $backendReady = $true
-        break
-    }
-    Start-Sleep -Seconds 1
-}
-if (-not $backendReady) {
-    Stop-WithError 'O servidor local não iniciou na porta 8000. Consulte backend-error.log.'
-}
-
-if (-not $NoBrowser) {
-    Start-Process 'http://127.0.0.1:8000/'
-}
-exit 0
-) {
+    if ($adminStatus.Trim() -ne 'exists') {
         Write-Host ''
         Write-Host 'CONFIGURAÇÃO INICIAL DO TF PIPAS' -ForegroundColor Cyan
         Write-Host 'Crie agora o usuário administrador. A senha deve ter pelo menos 12 caracteres.'
@@ -234,7 +206,7 @@ exit 0
 }
 
 # O router do PHP embutido encaminha APIs ao Laravel e entrega arquivos estáticos diretamente.
-$backendArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8000 -t public router.php'
+$backendArgs = '-c "' + $phpIni + '" -S 127.0.0.1:8000 -t public public/router.php'
 $backendProcess = Start-Process -FilePath $phpExe -ArgumentList $backendArgs -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'backend-out.log') -RedirectStandardError (Join-Path $logDir 'backend-error.log') -PassThru
 Set-Content -Path (Join-Path $runDir 'backend.pid') -Value $backendProcess.Id -Encoding ASCII
 
