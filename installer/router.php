@@ -3,6 +3,12 @@
 declare(strict_types=1);
 
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+
+if ($uri === '/' && is_file(__DIR__ . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'index.html')) {
+    header('Location: /app/', true, 302);
+    exit;
+}
+
 $publicRoot = realpath(__DIR__);
 $requestedFile = realpath(__DIR__ . DIRECTORY_SEPARATOR . ltrim($uri, '/'));
 
