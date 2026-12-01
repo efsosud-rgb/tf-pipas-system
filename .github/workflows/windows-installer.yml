@@ -1,0 +1,181 @@
+name: Windows installer
+
+on:
+  push:
+    branches:
+      - feature/windows-installer
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "installer/**"
+      - "backend/**"
+      - "frontend/**"
+      - "ai-service/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-installer:
+    name: Build TF Pipas Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, sqlite3, pdo_sqlite, openssl, curl, fileinfo, zip, dom, xml, simplexml, xmlreader, xmlwriter
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+
+      - name: Install Laravel production dependencies
+        run: composer install --working-dir=backend --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Build frontend for the bundled local URL
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: http://127.0.0.1:8000/api
+          VITE_AI_BASE_URL: http://127.0.0.1:8001
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+          npm run build -- --base=/app/
+          if ($LASTEXITCODE -ne 0) { throw "Frontend build failed" }
+
+      - name: Build standalone AI service
+        working-directory: ai-service
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+          if ($LASTEXITCODE -ne 0) { throw "Python dependency installation failed" }
+          python -m PyInstaller --noconfirm --clean --onedir --name TF-Pipas-AI --collect-all sklearn --collect-all scipy --collect-all numpy --collect-all fastapi --collect-all pydantic --collect-all uvicorn --collect-all tzdata run_server.py
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
+
+      - name: Assemble application and bundled PHP runtime
+        shell: pwsh
+        run: |
+          $stage = Join-Path $PWD "installer\build\stage"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          Copy-Item "backend" (Join-Path $stage "backend") -Recurse -Force
+          if (Test-Path (Join-Path $stage "backend\tests")) {
+            Remove-Item (Join-Path $stage "backend\tests") -Recurse -Force
+          }
+          if (Test-Path (Join-Path $stage "backend\.env")) {
+            Remove-Item (Join-Path $stage "backend\.env") -Force
+          }
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "backend\public\app") | Out-Null
+          Copy-Item "frontend\dist\*" (Join-Path $stage "backend\public\app") -Recurse -Force
+
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "ai-service") | Out-Null
+          Copy-Item "ai-service\dist\TF-Pipas-AI\*" (Join-Path $stage "ai-service") -Recurse -Force
+
+          $phpPath = (Get-Command php).Source
+          $phpHome = Split-Path -Parent $phpPath
+          $phpStage = Join-Path $stage "runtime\php"
+          New-Item -ItemType Directory -Force -Path $phpStage | Out-Null
+          Get-ChildItem -LiteralPath $phpHome -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $phpStage -Recurse -Force
+          }
+
+          $phpIni = Join-Path $phpStage "php.ini"
+          $extDir = (Join-Path $phpStage "ext").Replace('\', '/')
+          @"
+          extension_dir="$extDir"
+          extension=pdo_sqlite
+          extension=sqlite3
+          extension=mbstring
+          extension=openssl
+          extension=curl
+          extension=fileinfo
+          extension=zip
+          extension=dom
+          extension=simplexml
+          extension=xmlreader
+          extension=xmlwriter
+          date.timezone=America/Sao_Paulo
+          memory_limit=512M
+          display_errors=Off
+          log_errors=On
+          "@ | Set-Content -Path $phpIni -Encoding ASCII
+
+          $phpModules = & (Join-Path $phpStage "php.exe") -c $phpIni -m
+          if ($LASTEXITCODE -ne 0 -or $phpModules -notcontains "pdo_sqlite" -or $phpModules -notcontains "sqlite3") {
+            throw "Bundled PHP runtime is missing PDO SQLite or SQLite3."
+          }
+
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "launcher") | Out-Null
+          Copy-Item "installer\start.ps1" (Join-Path $stage "launcher\start.ps1") -Force
+          Copy-Item "installer\stop.ps1" (Join-Path $stage "launcher\stop.ps1") -Force
+
+      - name: Smoke-test the packaged AI service
+        shell: pwsh
+        run: |
+          $aiExe = Join-Path $PWD "installer\build\stage\ai-service\TF-Pipas-AI.exe"
+          $logOut = Join-Path $env:RUNNER_TEMP "tf-pipas-ai-out.log"
+          $logErr = Join-Path $env:RUNNER_TEMP "tf-pipas-ai-err.log"
+          $env:ERP_API_BASE_URL = "http://127.0.0.1:8000/api"
+          $env:OLLAMA_BASE_URL = "http://127.0.0.1:11434"
+          $env:OLLAMA_MODEL = "qwen3.5:14b"
+          $env:FRONTEND_ORIGINS = "http://127.0.0.1:8000"
+          $process = Start-Process -FilePath $aiExe -PassThru -WindowStyle Hidden -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+          try {
+            $healthy = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              try {
+                $response = Invoke-RestMethod -Uri "http://127.0.0.1:8001/health" -TimeoutSec 2
+                if ($response.status -eq "healthy") { $healthy = $true; break }
+              } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $healthy) {
+              if (Test-Path $logErr) { Get-Content $logErr }
+              throw "Packaged AI service did not become healthy."
+            }
+          } finally {
+            if (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) {
+              Stop-Process -Id $process.Id -Force
+            }
+          }
+
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed" }
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $compiler = Join-Path $programFilesX86 "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $compiler)) { throw "Inno Setup compiler not found" }
+          & $compiler "installer\TFPipas.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+          $setup = Join-Path $PWD "installer\build\output\TF-Pipas-Setup-x64.exe"
+          if (-not (Test-Path $setup)) { throw "Installer executable was not generated" }
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TF-Pipas-Setup-Windows-x64
+          path: installer/build/output/TF-Pipas-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 30
