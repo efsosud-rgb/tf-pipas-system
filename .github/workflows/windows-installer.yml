@@ -277,6 +277,41 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Installer executable was not generated" }
           Get-FileHash $setup -Algorithm SHA256 | Format-List
 
+      - name: Smoke-test installer install and data preservation
+        shell: pwsh
+        run: |
+          $setup = Join-Path $PWD "installer\build\output\TF-Pipas-Setup-x64.exe"
+          $install = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent installer returned exit code $($install.ExitCode)." }
+
+          $installRoot = Join-Path $env:LOCALAPPDATA "Programs\TF Pipas"
+          $required = @(
+            "backend\vendor\autoload.php",
+            "backend\public\app\index.html",
+            "runtime\php\php.exe",
+            "ai-service\TF-Pipas-AI.exe",
+            "launcher\start.ps1"
+          )
+          foreach ($relative in $required) {
+            if (-not (Test-Path (Join-Path $installRoot $relative))) {
+              throw "Installed file is missing: $relative"
+            }
+          }
+
+          $dataRoot = Join-Path $env:LOCALAPPDATA "TF Pipas"
+          New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+          $sentinel = Join-Path $dataRoot "uninstall-must-preserve-data.txt"
+          Set-Content -Path $sentinel -Value "preserve" -Encoding ASCII
+
+          $uninstaller = Join-Path $installRoot "unins000.exe"
+          if (-not (Test-Path $uninstaller)) { throw "Inno Setup uninstaller was not installed." }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "Silent uninstaller returned exit code $($uninstall.ExitCode)." }
+          if (-not (Test-Path $sentinel)) { throw "Uninstaller removed the persistent application data directory." }
+
+          Remove-Item -LiteralPath $sentinel -Force
+          Remove-Item -LiteralPath $dataRoot -Force -Recurse
+
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
